@@ -5,7 +5,7 @@ Use this runbook to create, test, repair, and promote an Inari release candidate
 ## Channel and artifact contract
 
 | Artifact | RC reference | Stable-only aliases | Required assurance |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Server | `ghcr.io/7k-inari/inari-server:X.Y.Z-rc.N` | version/major-minor/latest | cosign, SBOM, SLSA |
 | Kubeproxy | `ghcr.io/7k-inari/inari-kubeproxy:X.Y.Z-rc.N` | version/major-minor/latest | cosign, SBOM, SLSA |
 | Server OpenAPI | `ghcr.io/7k-inari/inari-server-openapi:X.Y.Z-rc.N` | version/major-minor/latest | cosign |
