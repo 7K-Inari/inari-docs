@@ -2,7 +2,7 @@
 
 This page is the **documentation of record** for how releases work across every repo in the 7K-Inari org. It covers the automated flow, the per-repo configuration, what you need to do as a contributor, and runbooks for when things go wrong.
 
-The process is recorded as decisions in [ADR-0002](../adr/0002-release-automation-release-please.md) (stable releases) and [ADR-0015](../adr/0015-release-bundle-and-edge-releases.md) (release bundle + edge releases).
+The process is recorded as decisions in [ADR-0002](../adr/0002-release-automation-release-please.md) (stable releases), [ADR-0015](../adr/0015-release-bundle-and-edge-releases.md) (release bundle + edge releases), and [ADR-0018](../adr/0018-release-candidates-and-rc-pinned-e2e.md) (release candidates + RC-pinned E2E).
 
 ## The flow
 
@@ -104,6 +104,22 @@ Per-repo edge artifacts:
 - The edge version script is a deliberate identical copy in 12 repos — when changing it, change the canonical copy in `inari-release-bundle` (`scripts/resolve-edge-version.sh`, with tests in `scripts/tests/`) and sync it everywhere.
 - Edge prerelease tags must never be picked up as stable: release-please manifest mode reads versions from the manifest and edge releases are marked prerelease. The scheme was canaried on `inari-ui-plugin-sdk`; if a repo's release-please ever mis-detects an edge tag as the last stable release, switch that repo to non-`v`-prefixed edge tags (`edge/X.Y.Z-sha`).
 
+## Release candidates and immutable bundle E2E
+
+RCs are a second release-please channel, not a hand-maintained version-bump system. Server, agent, UI, and bundle retain manifest mode, per-package configuration, extra-files, generated changelogs, and their sole merged-release detector. Packages use `versioning: prerelease` and `prerelease-type: rc.1`, with stable default `prerelease: false`.
+
+An RC-request PR sets `prerelease: true`; release-please proposes `X.Y.Z-rc.1`, then `rc.2`, and so on. Merging the RC Release PR remains the human gate. RC publication retains the applicable cosign/SBOM/SLSA jobs, emits only exact RC tags, and never moves `latest` or major/minor aliases. Setting `prerelease: false` later returns to the ordinary stable base proposal.
+
+Component order is **server + agent → console → bundle lock → bundle RC PR**. UI RCs pin the selected server RC OpenAPI artifact; stable UI still requires stable server OpenAPI. Bundle chart sync accepts strict stable or `-rc.N` versions and preserves the existing `fix()` sync commits.
+
+The bundle's reviewed `rc-candidate.lock.json` records exact component versions, source tags/full commits, and OCI digests. One resolver validates those values, UI/server contract parity, agent chart parity, and bundle chart appVersions/bundle.tag. It emits canonical candidate JSON and fails closed on missing/mismatched artifacts. Main, edge, latest, and silent stable fallback are not accepted.
+
+Every Release PR, nightly, weekly, upgrade, integration, and tunnel caller uses the same GitHub resolver and Argo executor. Release PR opened/synchronize events produce fresh candidate checks and supersede stale runs. Scheduled runs choose only the highest published bundle RC matching the reviewed lock. Argo verifies signatures by digest, deploys `tag@digest`, and archives candidate/JUnit/raw evidence to S3. Per-main CI and edge publication continue but are not bundle E2E inputs.
+
+Run history lives in Argo and S3; quarantine actions live in GitHub Issues. The bundle no longer integrates a separate JUnit analytics backend or Playwright streaming reporter.
+
+See the [Release candidates and RC-pinned E2E runbook](release-candidates.md) for creation, evidence, reruns, repair, promotion, cleanup, owner secrets, and live acceptance evidence.
+
 ## Contributor guide
 
 ### Commit message rules
@@ -184,5 +200,7 @@ Do **not** revert the release-please bump commit itself to "unrelease" — the t
 ## See also
 
 - [ADR-0002: Release automation via release-please](../adr/0002-release-automation-release-please.md)
+- [ADR-0018: Release candidates and RC-pinned E2E](../adr/0018-release-candidates-and-rc-pinned-e2e.md)
+- [Release candidates and RC-pinned E2E runbook](release-candidates.md)
 - [Platform plan §5.10 — Security model summary](../architecture/inari-platform-plan.md#510-security-model-summary) (supply-chain requirements)
 - [Platform plan §6 — Repository topology](../architecture/inari-platform-plan.md#6-repository-topology)
