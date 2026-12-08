@@ -2,7 +2,7 @@
 
 This page is the **documentation of record** for how releases work across every repo in the 7K-Inari org. It covers the automated flow, the per-repo configuration, what you need to do as a contributor, and runbooks for when things go wrong.
 
-The process is recorded as decisions in [ADR-0002](../adr/0002-release-automation-release-please.md) (stable releases) and [ADR-0015](../adr/0015-release-bundle-and-edge-releases.md) (release bundle + edge releases).
+The process is recorded as decisions in [ADR-0002](../adr/0002-release-automation-release-please.md) (stable releases), [ADR-0015](../adr/0015-release-bundle-and-edge-releases.md) (release bundle + edge releases), and [ADR-0018](../adr/0018-release-candidates-and-rc-pinned-e2e.md) (release candidates + RC-pinned E2E).
 
 ## The flow
 
@@ -63,8 +63,8 @@ Charts version **independently**. The repo (formerly `inari-helm-charts`) uses o
 - Tags are per chart: **`<chart-name>-v<version>`** (e.g. `inari-platform-v0.4.1`).
 - The Release PR bumps each changed chart's `version` in its `Chart.yaml` and updates the per-chart CHANGELOG; only charts with releasable commits get bumped.
 - On merge, `release.yaml` creates the per-chart tags and pushes each changed chart as an OCI artifact to the **org-level namespace** `oci://ghcr.io/7k-inari/charts/<chart-name>` — the same namespace the inari-agent chart (which stays in its repo) publishes to. The old repo-scoped namespaces (`…/inari-helm-charts/charts`, `…/inari-server/charts`, `…/inari-ui/charts`) are deprecated; existing artifacts stay published.
-- **`inari-server`/`inari-console` appVersion sync**: the charts moved here from the component repos. After their publish pipelines succeed, the inari-server/inari-ui `release.yml` dispatches `appversion-bump` to the bundle repo's `chart-sync.yml`, which commits `fix(<chart>): bump appVersion to vX.Y.Z` (plus inari-console's `values.yaml` `bundle.tag`) so the Release PR proposes a chart patch release and the chart publishes in lockstep with the component. `appVersion:` in those charts is owned by this sync — never hand-edit it and never annotate it `x-release-please-version`. Repair path: `chart-sync.yml` `workflow_dispatch` with `chart` + `version`.
-- **Agent compatibility range**: `charts/inari-platform` declares `agent.supportedRange` (human-maintained semver range) and `agent.recommended` (default pin, auto-bumpable by the inari-agent release pipeline), rendered into the `inari-agent-compat` ConfigMap. inari-server reads these to recommend agent installs/upgrades.
+- **`inari-server`/`inari-console` appVersion sync**: the charts moved here from the component repos. After their ordinary stable publish pipelines succeed, inari-server/inari-ui dispatch exact `appversion-bump` events to the bundle repo's `chart-sync.yml`. The bundle updates `appVersion` (plus inari-console's `values.yaml` `bundle.tag`) so release-please proposes a chart patch release. While an RC window is active, the same serialized workflow atomically regenerates the complete schema-v2 lock and all chart lock-hash annotations. `appVersion:` in those charts is owned by this sync — never hand-edit it and never annotate it `x-release-please-version`. Repair path: `chart-sync.yml` `workflow_dispatch` with an exact stable `chart` + `version`.
+- **Agent compatibility range**: `charts/inari-platform` declares `agent.supportedRange` (human-maintained semver range) and `agent.recommended` (default stable pin), rendered into the `inari-agent-compat` ConfigMap. inari-server reads these to recommend agent installs/upgrades. Agent's stable publisher has no bundle dispatch; after an ordinary agent stable release, maintainers refresh the recommendation with bundle `chart-sync.yml` `workflow_dispatch` using `chart=inari-agent` and the exact stable version. No latest polling or component pipeline change is used.
 
 ### inari-catalog: per-package tag scheme
 
@@ -103,6 +103,26 @@ Per-repo edge artifacts:
 - npm OIDC trusted publishers are bound to the workflow *filename* — each repo's `edge.yml` must be registered as a trusted publisher on npmjs.com alongside `release.yml`.
 - The edge version script is a deliberate identical copy in 12 repos — when changing it, change the canonical copy in `inari-release-bundle` (`scripts/resolve-edge-version.sh`, with tests in `scripts/tests/`) and sync it everywhere.
 - Edge prerelease tags must never be picked up as stable: release-please manifest mode reads versions from the manifest and edge releases are marked prerelease. The scheme was canaried on `inari-ui-plugin-sdk`; if a repo's release-please ever mis-detects an edge tag as the last stable release, switch that repo to non-`v`-prefixed edge tags (`edge/X.Y.Z-sha`).
+
+## Bundle release candidates and immutable E2E
+
+Only **inari-release-bundle** has an RC channel. Server, agent, and UI retain their existing ordinary stable and edge pipelines, stable gates, and sole release detectors; they never emit component RC artifacts for this flow. Bundle chart sync accepts exact stable component versions only.
+
+The bundle uses release-please manifest mode with `versioning: prerelease`, package `prerelease-type: rc.1`, and stable default `prerelease: false`. A reviewed RC-request PR sets `prerelease: true`; release-please proposes `X.Y.Z-rc.1`, then `rc.2`, and so on. The moving RC channel is this ordered sequence of immutable revisions, not a mutable OCI alias. Merging the RC Release PR remains the human gate. RC publication never moves `latest` or major/minor aliases.
+
+The bundle's reviewed schema-v2 `rc-candidate.lock.json` explicitly selects existing **stable** component Releases, source tags/full commits, OCI digests, the console's independent stable server contract, and agent chart identity. This is not a stable fallback. The resolver validates release state, signed artifacts, digest-pulled agent package/recommendation parity, UI snapshot drift, RC chart versions, stable appVersions, and console `bundle.tag`. Main, edge, latest, and every component prerelease are rejected.
+
+Tracked chart `inari.io/release-channel` and `inari.io/candidate-lock-hash` annotations make channel and lock changes visible to release-please's grouped Helm packages. The helper changes only this metadata, never versions or generated changelogs. This is necessary because root-only config/lock commits do not generate grouped chart candidates and `always-update` cannot create one.
+
+While RC is active, server/UI post-publish dispatches and manual exact-version server/console/agent repair atomically advance the stable pin, complete lock, and all chart hash annotations in one main commit. Failed resolution or a moved main pushes nothing. Release-please synchronizes the RC proposal and opened/synchronize events run fresh full E2E. A normal stable component hotfix therefore moves the RC without any component RC.
+
+Every Release PR, nightly, weekly, upgrade, integration, and tunnel caller uses the same GitHub resolver and Argo executor. GitHub records candidate and final candidate-result artifacts; Argo independently revalidates stable identity, verifies runtime/contract OpenAPI and other component signatures by digest, installs the agent's immutable local chart package, deploys `tag@digest`, and archives enriched candidate/JUnit/raw evidence to S3. Inactive schedules skip cleanly. Active schedules choose only the highest published bundle RC matching the active lock; reruns recover and revalidate the first attempt's recorded bundle tag. Per-main CI and edge publication continue but are not bundle E2E inputs.
+
+Stable promotion uses a verified `rc-promotion.lock.json` receipt for the **current green RC only**. The receipt binds the successful exact-head workflow run, candidate/result artifact hashes, integration and Argo/S3 evidence, component lock, and normalized chart content. A normal promotion-request PR sets `prerelease: false` while preserving lock provenance. Release-please strips only bundle `-rc.N` suffixes, and fresh stable E2E revalidates the receipt and identical components/content. A later component or functional chart change requires a new green RC. The existing human stable merge gate is unchanged, and implementation rehearsal stops before stable merge.
+
+Run history lives in Argo and S3; quarantine actions live in GitHub Issues. The bundle no longer integrates a separate JUnit analytics backend or Playwright streaming reporter.
+
+See the [Release candidates and RC-pinned E2E runbook](release-candidates.md) for creation, atomic refresh, hotfix, evidence, reruns, repair, current-green promotion, cleanup, owner secrets, and live acceptance evidence.
 
 ## Contributor guide
 
@@ -184,5 +204,7 @@ Do **not** revert the release-please bump commit itself to "unrelease" — the t
 ## See also
 
 - [ADR-0002: Release automation via release-please](../adr/0002-release-automation-release-please.md)
+- [ADR-0018: Release candidates and RC-pinned E2E](../adr/0018-release-candidates-and-rc-pinned-e2e.md)
+- [Release candidates and RC-pinned E2E runbook](release-candidates.md)
 - [Platform plan §5.10 — Security model summary](../architecture/inari-platform-plan.md#510-security-model-summary) (supply-chain requirements)
 - [Platform plan §6 — Repository topology](../architecture/inari-platform-plan.md#6-repository-topology)
