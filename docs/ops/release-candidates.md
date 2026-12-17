@@ -100,7 +100,7 @@ After the diagnostic, a separate always-run restoration submits the original imm
 
 ## Publication and rollback
 
-`release.yaml` and `edge.yml` use the collision-safe chart publisher. Existing different bytes at a chart/version are a hard collision; identical bytes are idempotent; uncertain registry responses fail closed. `packageDigest` covers actual package bytes, while the OCI manifest `digest` is separate. Neither is a normalized promotion identity.
+`release.yaml` and `edge.yml` use the collision-safe chart publisher. Existing different canonical chart content at a chart/version is a hard collision; equivalent content is idempotent even when legacy Helm archive timestamps differ. New packages normalize non-semantic archive metadata, and post-push verification requires exact package-byte equality. Only explicit registry absence responses are accepted; DNS, authentication, throttling, ambiguous HTTP, and other uncertain responses fail closed. `packageDigest` covers the selected package bytes, while the OCI manifest `digest` is separate. Neither is a promotion identity.
 
 Stable publication and stable deployment remain separate approvals. A future stable publisher may open a reviewed `deploy/stable` PR, never auto-merge it, and use Git revert for deployment rollback. That automation is deferred. Production OCI source conversion is also deferred and must not substitute RC artifacts for missing stable charts.
 
