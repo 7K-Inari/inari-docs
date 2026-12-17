@@ -108,9 +108,9 @@ Per-repo edge artifacts:
 
 Only **inari-release-bundle** has stable, RC, and edge chart channels. Server, agent, and UI retain their existing ordinary stable and edge pipelines and never emit component RC artifacts. The selected Release PR commit is the candidate; custom lock files, promotion receipts, lock annotations, and normalized chart-content identity are retired.
 
-`release-e2e.yaml` delegates to `inari-tests/.github/workflows/release-smoke.yaml`. The resolver reads stable component pins directly from the exact bundle commit, verifies ordinary stable Releases and source commits, resolves required OCI tags to digests, and verifies them again before execution. Source-pinned server integration and the existing non-HA Argo smoke gate are mandatory. Main, edge, latest, component RCs, and tag-only execution are invalid.
+`release-e2e.yaml` delegates to `inari-tests/.github/workflows/release-smoke.yaml`. The resolver reads stable component pins directly from the exact bundle commit, verifies ordinary stable Releases and source commits, resolves required OCI tags to digests, and verifies them again before execution. One exact test-control commit also drives the resolver checkout, Argo execution, and evidence. Source-pinned server integration and the existing non-HA Argo smoke gate are mandatory. Main, edge, latest, component RCs, and tag-only execution are invalid.
 
-Evidence uses `release-candidate-*`, `release-candidate-result-*`, and bounded sanitized `argo-diagnostics-*` artifacts. Raw workflow/log uploads and separate analytics services are not part of the release path. Argo’s graph, not diagnostics collection, determines the gate.
+Evidence uses `release-candidate-*` and `release-candidate-result-*` artifacts, with native JUnit and Playwright output in Argo/S3. Raw workflow/log uploads, duplicate diagnostics pipelines, and separate analytics services are not part of the release path. Argo’s graph determines the gate.
 
 Stable and RC publication remain human Release PR merges. There is no automatic promotion. Stable deployment PR automation and production OCI conversion are deferred; a future stable deployment PR must be reviewed and rollback uses Git revert, never release mutation.
 

@@ -40,7 +40,7 @@ Each sync is one atomic commit with a base-main check. Missing stable releases, 
 
 ## Release PR validation
 
-`release-e2e.yaml` is a thin caller for `7K-Inari/inari-tests/.github/workflows/release-smoke.yaml`. It accepts same-repository release-please PRs or a full-SHA repair dispatch and:
+`release-e2e.yaml` is a thin caller for `7K-Inari/inari-tests/.github/workflows/release-smoke.yaml`. It accepts same-repository release-please PRs or a full-SHA repair dispatch and binds one exact test-control commit in addition to the bundle head:
 
 1. reads stable pins directly from the exact bundle commit;
 2. verifies stable GitHub Releases and full source commits;
@@ -53,11 +53,10 @@ HA is not part of the normal release smoke gate. Normal service PR feedback crea
 
 ### Evidence
 
-- `release-candidate-<run>-<attempt>`: resolved components, source commits, chart versions, and OCI digests;
-- `release-candidate-result-<run>-<attempt>`: conclusion, integration result, head/run identity, Argo name/UID, S3 prefix, and evidence hashes;
-- `argo-diagnostics-<run>-<attempt>`: bounded sanitized summaries only.
+- `release-candidate-<run>-<attempt>`: resolved components, source commits, chart versions, OCI digests, and the test-control commit;
+- `release-candidate-result-<run>-<attempt>`: conclusion, integration result, head/test-control/run identity, Argo name/UID, S3 prefix, and evidence hashes.
 
-Raw workflows and raw failure logs are not uploaded. Diagnostics degradation is visible but non-gating; Argo’s graph determines the result. Review sanitized artifacts before sharing.
+Native candidate, JUnit, and Playwright evidence remains in Argo/S3. GitHub receives only candidate/result summaries and links; raw workflows and failure logs are not uploaded. Argo’s graph determines the result.
 
 Current implementation evidence is release-smoke run `49936183927`. That run demonstrates direct pin resolution and non-HA smoke; it does not authorize an RC/stable merge, deployment, or OCI conversion.
 
@@ -86,7 +85,7 @@ Preflight performs shell/Helm checks, deployment-drift audit, direct resolution,
 
 The `targeted` dispatch selects exactly one runner against the existing environment, with no env-prep, seed, convergence, or unrelated suite:
 
-- **Ginkgo:** native `--ginkgo.label-filter`, tests from `inari-tests`;
+- **Ginkgo:** native `--ginkgo.label-filter` with zero-spec failure, tests from `inari-tests`;
 - **Playwright:** console-owned config and tests from `inari-ui`;
 - **k6:** one direct scenario from `inari-server`, with no TestRun or k6-operator dependency.
 
@@ -94,9 +93,9 @@ Each run records exact source commits, native evidence, and `releaseCredit: fals
 
 ### Single-component override
 
-`debug-component.yaml` accepts one `server`, `agent`, or `console` override only as exact `tag@digest`, a full source commit, and a bounded human reason. It verifies that the tag still resolves to that digest and that OCI metadata binds the artifact to the source commit. Multiple components and tag-only inputs fail closed.
+`debug-component.yaml` accepts one `server`, `agent`, or `console` override only as exact `tag@digest`, a full source commit, and a bounded human reason. It verifies that the tag still resolves to that digest and that OCI metadata binds the artifact to the source commit. Agent overrides additionally require a matching chart `tag@digest` with version/appVersion parity. Multiple components and tag-only inputs fail closed.
 
-After the diagnostic, a separate always-run restoration submits the original immutable base candidate. Both diagnostic and restoration outcomes are recorded, and all artifacts carry `releaseCredit: false`. A green override supplies no release, promotion, deployment, or scheduled-suite credit. Live use requires separately reviewed coordinates; implementation does not perform an override automatically.
+The same Argo submission restores the original immutable base candidate on exit without running another suite. Debug and restoration outcomes are recorded, and all artifacts carry `releaseCredit: false`. A green override supplies no release, promotion, deployment, or scheduled-suite credit. Live use requires separately reviewed coordinates; implementation does not perform an override automatically.
 
 ## Publication and rollback
 
