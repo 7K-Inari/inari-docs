@@ -1,8 +1,10 @@
 # 18. Bundle-only moving release candidates and immutable E2E
 
-- Status: Accepted
+- Status: Superseded on 2026-12-17 by direct stable-pin resolution; retained as history
 - Date: 2026-12-08 (owner-confirmed bundle-only revision; supersedes the 2026-12-01 component-RC proposal)
 - Deciders: Inari platform engineering
+
+> **Current practice:** the Release PR commit is the candidate. Stable components are resolved directly from chart pins; custom RC locks, promotion receipts, lock annotations, and normalized package identity are retired. See [Release candidates and immutable validation](../ops/release-candidates.md).
 
 ## Context
 
