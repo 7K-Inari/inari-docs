@@ -5,7 +5,7 @@ Only **inari-release-bundle** has stable, RC, and edge chart channels. Server, a
 ## Channel contract
 
 | Channel | Chart version | Component inputs | Human gate |
-| --- | --- | --- | --- |---|---|
+| --- | --- | --- | --- |
 | Edge | Existing per-commit forms | Existing repository development artifacts | Normal review; never a Release PR component |
 | RC | `X.Y.Z-rc.N` | Existing ordinary stable component Releases | Maintainer merges the RC Release PR |
 | Stable | `X.Y.Z` | Existing ordinary stable component Releases | Maintainer merges the stable Release PR |
