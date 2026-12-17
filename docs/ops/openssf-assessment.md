@@ -5,7 +5,7 @@ This is a focused self-assessment for the solo-maintainer release pipeline, not 
 ## Current evidence
 
 | Area | Current control and evidence |
-|---|---|
+| --- | --- |
 | Version control and review | GitHub PRs; stable and RC publication requires a human Release PR merge |
 | Change validation | Component CI, external chart/release helpers, direct stable-pin resolution, non-HA persistent Argo smoke |
 | Artifact integrity | Exact `tag@digest` execution, collision-safe OCI publication, tag immutability, existing cosign/SBOM/SLSA component publishers |

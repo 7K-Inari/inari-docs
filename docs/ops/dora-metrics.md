@@ -3,7 +3,7 @@
 Track DORA’s five software delivery metrics for the Inari platform as one service, not per developer and not as a target for gaming. Definitions follow the [DORA guide](https://dora.dev/guides/dora-metrics/).
 
 | Metric | Inari definition | Initial evidence source |
-|---|---|---|
+| --- | --- | --- |---|
 | Change lead time | Time from a change’s commit on `main` to its stable production deployment | Git commit timestamp + reviewed deployment timestamp |
 | Deployment frequency | Number of stable production deployments per week | Reviewed deployment history |
 | Failed deployment recovery time | Time from a failed stable deployment requiring immediate intervention to restored service | Incident start + recovery evidence |
