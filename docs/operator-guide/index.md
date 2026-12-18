@@ -5,8 +5,8 @@ Documentation for **platform engineers and operators** running the Inari control
 ## Contents
 
 - [Day-0 bootstrap](bootstrap.md) — install the platform cluster and control plane from `inari-helm-charts`
-- [Backup & restore (DR runbook)](backup-restore.md) — PostgreSQL, OpenFGA, Keycloak, NATS; tested restore procedure
-- [High availability](high-availability.md) — 99.9% control-plane target posture: component matrix, production chart values, infrastructure SPOFs
+- [Backup & restore (DR runbook)](backup-restore.md) — PostgreSQL PITR/WAL, OpenFGA and Keycloak recovery; coordinated live evidence is **NOT EXECUTED**
+- [High availability](high-availability.md) — 99.9% REST/API and agent-control target, with kubeproxy outside that claim; live evidence is **NOT EXECUTED**
 - [Fleet rollouts & agent upgrades](fleet-rollouts.md) — ClusterSets, staged rollouts, drift detection, upgrade channels
 - [Policy packs](policy-packs.md) — request-time OPA, render-time checks, Kyverno/CEL admission packs, exemptions
 - [Tenant Zone vending](tenant-zones.md) — management-account setup, `tenant-zone-aws` flow, decommission
@@ -15,6 +15,6 @@ Documentation for **platform engineers and operators** running the Inari control
 Also see:
 
 - [Threat model](../security/threat-model.md) — security posture per trust zone
-- [Load test report](../ops/load-test-v1.md) — validated v1 scale envelope
+- [Load test report](../ops/load-test-v1.md) — numeric v1 scale gates and results; currently **NOT RUN — RELEASE BLOCKED**
 - [Upgrade/downgrade drill](../ops/upgrade-downgrade-drill.md) and [fleet rollout game-day](../ops/fleet-rollout-gameday.md) — M4 drill notes
 - [Release process](../ops/release-process.md)

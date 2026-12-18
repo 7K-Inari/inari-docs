@@ -9,7 +9,7 @@
 
 ## Context
 
-Agent streams terminate directly in inari-server over h2c; an internal broker does not absorb connection, protocol decode, command polling or ingestion work. Source review found four v1 hot-path and HA limits:
+Agent streams terminate directly in inari-server over h2c; an internal broker does not absorb connection, protocol decode, command polling or ingestion work. Source review found five v1 hot-path and HA limits:
 
 - `session_registry.go` is process-local, so duplicate streams for one cluster can exist on different server pods without cluster-wide fencing.
 - each session polls durable commands every second, while acknowledgement waiters poll repeatedly and resolve namespaced command IDs through multiple lookups;
