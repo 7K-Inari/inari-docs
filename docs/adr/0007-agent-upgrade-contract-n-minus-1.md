@@ -20,3 +20,9 @@ The control plane supports agent versions **N and N−1**. Compatibility is enfo
 - N−2 agents are unsupported: operators must cordon-and-upgrade stragglers; the console surfaces out-of-window agents.
 - Validated operationally by the [upgrade/downgrade drill](../ops/upgrade-downgrade-drill.md).
 - We would revisit (widening the window) only if real fleets show upgrade cycles longer than one release.
+
+## Addendum — pre-v1 clean baseline (2026-12-18)
+
+[ADR-0019](0019-pre-v1-clean-baseline.md) does not waive this contract. The coordinated pre-v1 reset retains N/N−1 support, platform-declared supported/recommended ranges and unknown-event drop-and-log behavior. It must not introduce lockstep fleet upgrades.
+
+The command, payload and ownership work in [ADR-0023](0023-agent-gateway-ownership-and-ingestion.md) also preserves this window. Mixed N/N−1 agents must participate in rolling and disruption verification in the [v1 live E2E evidence runbook](../ops/v1-live-e2e-evidence.md). Current live evidence is **NOT EXECUTED**; this addendum does not change the accepted decision above.

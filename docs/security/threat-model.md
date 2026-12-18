@@ -11,6 +11,10 @@ This document applies STRIDE to each of Inari's trust zones. It records the thre
 
     This threat model is a design-time review. A third-party **penetration test is required before Inari sells services** or runs production tenant workloads beyond pilot scope (plan §12.2/10, §12.3/13). The pen-test should exercise every trust boundary below, with special attention to the agent channel and the extension proxy path.
 
+!!! note "v1 architecture and evidence boundary"
+
+    The selected v1 baseline uses PostgreSQL outbox/delivery workers without an internal NATS dependency, a complete OpenFGA projection and shared production Redis invalidation ([ADR-0020](../adr/0020-v1-event-delivery-and-replay.md), [ADR-0021](../adr/0021-authorization-projection-and-recovery.md)). Mitigations that are not yet implemented or live-verified are required target posture, not completed evidence. Coordinated scale, revocation and recovery results are **NOT EXECUTED** and are tracked in the [live E2E evidence runbook](../ops/v1-live-e2e-evidence.md).
+
 ## Trust zones
 
 Inari is a hub-and-spoke control plane with four trust zones (plan §4.2). Every trust boundary crossing is enumerated below.
@@ -23,7 +27,8 @@ flowchart TB
   subgraph PZ[Platform zone · platform cluster]
     SRV[inari-server · API / agent gateway / catalog / audit]
     EXT[Extension host · plugin sidecars]
-    DB[(PostgreSQL / NATS)]
+    DB[(PostgreSQL · outbox/delivery workers)]
+    CACHE[(Redis · shared production invalidation)]
     FGA[OpenFGA]
     XP[Crossplane · provider-aws / provider-keycloak]
   end
@@ -41,6 +46,7 @@ flowchart TB
   AGT -->|outbound bidirectional gRPC stream| SRV
   SRV --> FGA
   SRV --> DB
+  SRV --> CACHE
   SRV --> EXT
   AGT --> ACD
   AGT --> ESO
@@ -63,14 +69,17 @@ Boundary crossings:
 
 ## Zone 1 — Platform zone
 
-`inari-server` (API gateway/BFF, agent gateway, catalog, orchestrator, audit, extension host, fleet manager, policy service), Keycloak, PostgreSQL/NATS, OpenFGA, plugin sidecars.
+`inari-server` (API gateway/BFF, agent gateway, catalog, orchestrator, audit, extension host, fleet manager, policy service), Keycloak, PostgreSQL outbox/delivery state, shared production Redis invalidation, OpenFGA and plugin sidecars.
+
+The dedicated single-replica kubeproxy remains outside the 99.9% REST/API and agent-control availability claim. Its kubectl interruption is measured separately while those control paths must remain healthy; this availability boundary does not weaken the proxy's authentication, authorization or impersonation controls.
 
 | STRIDE | Threat | v1.0 mitigation | Residual risk |
 | --- | --- | --- | --- |
 | **Spoofing** | Forged user/service identity | OIDC JWT validation at gateway; per-service `aud` client scopes block token reuse; Full Scope Allowed off on public clients | Compromised Keycloak admin — see EoP |
 | **Tampering** | Mutation of control-plane state or desired state in tenant Git | All mutations flow as desired state (GitOps/CR-based); GitHub App auth via ESO; OCI-signed catalog artifacts (cosign) | Tenant Git repo compromise is a tenant-side boundary (Zone 3) |
-| **Repudiation** | Actor denies an action | Immutable append-only audit log (outbox-written) for every action incl. impersonation and agent syncs; exportable | Audit volume growth; retention policy is operator-owned |
-| **Info disclosure** | Cross-tenant data exposure | Keycloak Organizations isolation; OpenFGA ReBAC `Check`/`ListObjects` on every service route; per-tenant partitioning in cluster registry | OpenFGA dual-write drift — mitigated by outbox tuple writer + periodic reconciler + contract tests (plan §10) |
+| **Repudiation** | Actor denies an action | Application-level append-only audit log (outbox-written) for every action incl. impersonation and agent syncs; exportable | Audit volume growth; retention is operator-owned. PostgreSQL superusers can alter rows; no WORM or immutable-compliance property is claimed |
+| **Info disclosure** | Cross-tenant data exposure | Keycloak Organizations isolation; OpenFGA ReBAC `Check`/`ListObjects` on every service route; tenant-aware relational constraints | OpenFGA projection drift — mitigated by outbox tuple writer, complete current-state rebuild, model/readiness checks and full permission-matrix verification |
+| **Tampering** | Stale cached grant after membership or tuple revocation | Shared Redis generation invalidation in multi-replica production; fresh checks for tenant deletion, credential rotation and kubectl | Required convergence is 5s cross-pod after reconciliation/tuple deletion, 60s for Keycloak group-removal fresh checks and ≤5m for JWT-only paths; live proof is NOT EXECUTED |
 | **DoS** | API/gateway overload; agent-gateway flooding | Rate limits at the gateway; per-agent queues; modular monolith can scale horizontally | Large-tenant noisy-neighbor quotas are v1.x |
 | **EoP** | Keycloak admin compromise → platform-wide control; plugin escape | Keycloak admin is break-glass, audited; plugins run as isolated sidecars with versioned gRPC contract and checksum verification; plugins inherit authn/authz via the proxy path (no raw credentials) | WASM sandbox for untrusted/tenant-supplied extensions is deferred (plan §5.8) |
 
@@ -84,7 +93,7 @@ The outbound-only bidirectional gRPC stream between `inari-agent` and the agent 
 | **Tampering** | Command injection over the stream | Typed protobuf contract (`inari-api`) with contract CI; idempotent handlers; checksum-based resync | — |
 | **Repudiation** | Cluster denies executing a command | Audit events for command dispatch and agent syncs | — |
 | **Info disclosure** | Eavesdropping / proxy MITM | TLS on the stream; v1 documents HTTP/2 CONNECT proxy configuration for egress-only environments | Corporate TLS-inspecting proxies remain a risk: v1 documents the stance; WebSocket fallback and air-gapped operation are v2 (plan §5.3, §12.1/5) |
-| **DoS** | Gateway exhaustion from stream churn | Backoff reconnect, ping/pong keepalive, per-agent queues; scale envelope tested at 50 concurrent streams with churn — see [load test report](../ops/load-test-v1.md) | — |
+| **DoS** | Gateway exhaustion from stream churn | Backoff reconnect, ping/pong keepalive, per-agent queues; v1 gate is 100 clusters/5,000 instances/50 active syncs with churn, and 200/10,000/100 is diagnostic headroom — see [load test report](../ops/load-test-v1.md) | Live gate results are NOT EXECUTED; larger-fleet topology changes remain evidence-gated |
 | **EoP** | Compromised agent pivots to control plane | Stream carries desired state only; control plane never holds kubeconfigs; agent RBAC is tenant-scoped and read-only for capability watches | — |
 
 ## Zone 3 — Tenant zone

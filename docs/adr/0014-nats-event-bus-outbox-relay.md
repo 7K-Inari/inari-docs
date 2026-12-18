@@ -1,9 +1,11 @@
 # 14. NATS event bus: outbox relay + per-handler JetStream consumer groups
 
-- Status: Accepted
+- Status: Superseded on 2026-12-18 by [ADR-0020](0020-v1-event-delivery-and-replay.md) for v1 internal event delivery; retained as history
 - Date: 2026-09-28
 - Deciders: Inari platform engineering
 - Source: [Inari platform plan](../architecture/inari-platform-plan.md) §5.2, §5.4 ("outbox → NATS"); supersedes the in-process dispatcher note in inari-server `docs/decisions/0011-db-leader-lease.md`
+
+> **Current practice:** the v1 candidate uses the PostgreSQL outbox and per-handler delivery workers selected by [ADR-0020](0020-v1-event-delivery-and-replay.md), with NATS/nats-box removed from its internal runtime and recovery dependencies. The agent and kubectl data planes retain direct h2c streams. The body below preserves the historical NATS decision and tunnel update. Its final inari-server numbering note is also historical: the migration advisory lock is now inari-server ADR 0019, while the PEP/tenant cache remains inari-server ADR 0010.
 
 ## Context
 
