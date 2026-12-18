@@ -62,7 +62,7 @@ Agent-side byte-bounded chunking and 100ms/64-item burst coalescing are unchange
 
 Server stores distinguish unmatched, materially changed and matched-but-unchanged reports using an atomic conditional update or locked equivalent.
 
-A materially identical report returns matched but does not bump `updated_at`/`reported_at`, append audit/outbox rows or emit a notification. Health, sync, state, message, observed revision and operation identity/phase/finish participate in material comparison; volatile observation timestamps alone do not force a write.
+A materially identical report returns matched but does not bump `updated_at`/`reported_at`, append audit/outbox rows or emit a notification. Health, sync, state, message, observed revision, operation identity/phase/finish and other contract-significant fields participate in material comparison; volatile observation timestamps alone do not force a write.
 
 A genuine change still emits exactly one current audit/outbox event. `updated_at`/`reported_at` mean last material status change, while cluster `last_seen_at` remains fleet liveness. No lossy in-memory latest-state queue is introduced.
 
@@ -72,7 +72,7 @@ Planned token-expiry reconnect uses bounded jitter tied to the remaining validit
 
 ## Required verification
 
-Two gateway instances over one PostgreSQL database must cover cross-pod duplicate streams, stale release/renewal, owner death/TTL takeover, lost notifications, listener reconnect, command delivery during takeover and rolling drain. Command tests cover commit/rollback notification, fallback, redelivery, one-query resolution, waiter timeout and idempotency. Ingestion tests cover large mixed batches, duplicates, ordering, resurrection, empty syncs and replay. Status tests cover every material field and concurrent duplicate snapshots.
+Two gateway instances over one PostgreSQL database must cover cross-pod duplicate streams, stale release/renewal, owner death/TTL takeover, lost notifications, listener reconnect, command delivery during takeover and rolling drain. Command tests cover commit/rollback notification, fallback, redelivery, one-query resolution, waiter timeout and idempotency. Ingestion tests cover large mixed batches, duplicates, ordering, resurrection, empty syncs and replay. Status tests cover duplicate reconnect snapshots, unmatched/cross-cluster reports, every material field and concurrent duplicate snapshots, including assertions that duplicates create no additional audit, outbox or notification side effects.
 
 The [live E2E evidence runbook](../ops/v1-live-e2e-evidence.md) fixes the v1 gate at **100 clusters/5,000 instances/50 active syncs** and the diagnostic at **200/10,000/100**. It records query/write reductions, token rates, reconnect concurrency and fencing timelines. Current live evidence is **NOT EXECUTED**.
 
