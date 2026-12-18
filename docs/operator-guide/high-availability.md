@@ -1,92 +1,77 @@
 # High availability
 
-The control plane targets **99.9% availability**. This page is the target posture produced by the HA assessment: the availability budget, the per-component verdicts, the production chart values required to reach them, and the infrastructure SPOFs that must be addressed outside the Inari charts.
+The selected production control-plane target is **99.9% availability** with **zero failed user requests during loss of one pod or one node**. This page defines the required posture and its exact scope. It is not evidence that the current development defaults or an ordinary release smoke satisfy that target.
 
-:::info Target posture
-The HA implementation work (chart knobs, leader-leased loops, golden-path disruption assertions) is landing in parallel across the component repos. Where an item below is still in flight it is described as the **required production posture**, not as shipped default behavior — treat this page as the checklist the charts are converging on, and verify against your chart release before relying on a knob.
-:::
+!!! warning "Release evidence required"
 
-## Availability target
+    Production HA sign-off is **blocked** until the coordinated candidate passes the [v1 live E2E evidence runbook](../ops/v1-live-e2e-evidence.md). Current live verdict: **NOT EXECUTED**. Development profiles remain supported but are not production HA profiles.
+
+## Availability target and scope
 
 | Budget | Value |
 | --- | --- |
-| Availability target | 99.9% |
+| Availability target | 99.9% for REST/API and agent control paths |
 | Max downtime per year | ≤ 8.77 h |
 | Max downtime per month | ≤ 43.8 min |
+| Single-pod/node disruption | Zero failed REST user requests; agent control reconnect and ownership must meet the live gate |
 
-**Tolerated disruption:** loss of a single pod or node with **zero failed user requests**. Anything beyond a single replica/node failure (zone loss, dependency outage) is bounded by the [DR runbook](backup-restore.md), not by this budget.
+The claim covers REST/API user requests and agent registration, stream, command and ingestion control paths. Beyond a single pod/node failure, recovery is governed by **RPO ≤ 5 minutes** and **RTO ≤ 60 minutes** in the [DR runbook](backup-restore.md).
+
+### Kubeproxy is outside the claim
+
+`inari-kubeproxy` remains a dedicated **single-replica** kubectl data plane. Tunnel sessions are pinned to its process, so v1 relies on Kubernetes self-healing rather than active-active kubeproxy replicas. Kubectl requests may fail during restart or rescheduling.
+
+The scoped drill kills/restarts kubeproxy during control-plane load. REST/API and agent control paths must remain healthy, while kubectl interruption and self-healing RTO are measured separately. Kubeproxy recovery is never counted as evidence that kubectl itself is HA-covered. See [ADR-0022](../adr/0022-production-dependency-baseline.md).
 
 ## Component matrix
 
-| Component | HA model | Production posture | Verdict / notes |
-| --- | --- | --- | --- |
-| `inari-server` | Stateless REST; multi-replica | `replicaCount: 2` + probes, PDB, anti-affinity (chart knobs — in flight) | Replica-safe paths: outbox consumers (`SKIP LOCKED`) for internal/audit delivery; scaffold claim-based dispatch. Coordinated singletons run behind a leader lease (in flight): TZF reconcile, fleet advance/drift, approvals expiry, catalog sync, group syncs, tenant-deletion resume. Migrations are serialized via a PostgreSQL advisory lock; agent streams are fenced server-side, so a reconnect after pod loss cannot split a stream. |
-| `inari-console` | Stateless nginx SPA | `replicaCount: 2` + liveness probe, PDB, anti-affinity | No coordination needed; any replica serves any request. |
-| `inari-ext-argocd` | Exec mode inherits `inari-server` pod HA | Same as `inari-server` when running in-process | Standalone `http` mode is **not yet deployable** — no chart/manifests exist for it; exec mode is the only HA-supported topology today. |
-| `inari-agent` | **Active-passive only** (per tenant cluster) | `replicas: 2` + `leaderElection.enabled=true` | Command dispatch fails closed while the agent is disconnected from the control plane; on reconnect it runs a checksum resync before accepting new commands. A single-replica posture relies on Kubernetes self-healing (restart/reschedule) — no standby, so reconcile pauses until the pod is back. |
-| NATS JetStream | 3-node cluster, R=3 streams | 3-node JetStream cluster on the platform cluster | Transient by design — the outbox in PostgreSQL is the source of truth for event replay (see [backup & restore](backup-restore.md)); a full NATS loss is recoverable without backup. |
-| Redis (optional) | Shared cache for the authz hot path | Optional; in-memory backend remains the default | `INARI_CACHE_BACKEND=redis` enables a shared PEP/tenant cache across `inari-server` replicas. On Redis outage the server **fails open to direct OpenFGA passthrough** — higher latency on the authz hot path, no availability impact. |
-
-## Required production values
-
-The values below are the production posture for each chart (the HA knobs are being added as part of the HA work — confirm against your chart version). Development installs keep single replicas and may omit these.
-
-### `inari-server`
-
-```yaml
-replicaCount: 2
-podDisruptionBudget:
-  enabled: true
-  minAvailable: 1
-affinity:
-  podAntiAffinity:
-    requiredDuringSchedulingIgnoredDuringExecution:
-      - topologyKey: kubernetes.io/hostname
-livenessProbe: {}    # chart defaults
-readinessProbe: {}   # gate traffic on readiness, not liveness alone
-```
-
-### `inari-console`
-
-```yaml
-replicaCount: 2
-livenessProbe: {}
-podDisruptionBudget:
-  enabled: true
-  minAvailable: 1
-affinity:
-  podAntiAffinity:
-    requiredDuringSchedulingIgnoredDuringExecution:
-      - topologyKey: kubernetes.io/hostname
-```
-
-### `inari-agent` (installed per tenant cluster)
-
-```yaml
-replicas: 2
-leaderElection:
-  enabled: true      # required — agent is active-passive only
-```
-
-:::caution Agent replicas
-Never run the agent with more than one active replica and leader election disabled. Without the lease, two agents on the same tenant cluster would double-apply commands. The fail-closed dispatch + checksum resync contract assumes a single active agent.
-:::
-
-## Infrastructure SPOFs
-
-These are **not** built by the Inari charts — they are the recommended topology for the platform layer the charts deploy onto. Each is a single point of failure for the 99.9% budget if left at its default/dev posture:
-
-| Dependency | Recommended topology | Impact if single-instance |
+| Component | Required production model | Verification / notes |
 | --- | --- | --- |
-| PostgreSQL | CNPG (CloudNativePG) with ≥ 2 instances, or a managed HA database | Total control-plane outage — all state, outbox, and audit live here |
-| Keycloak | HA deployment (≥ 2 replicas, clustered) | No new logins/token issuance; existing sessions degrade |
-| OpenFGA | ≥ 2 replicas | Authorization checks fail — every API route enforces OpenFGA |
-| Vault | HA mode (Raft or Consul storage); **never dev mode** | Cluster registration exchange fails (`pending_secret_delivery`) |
+| `inari-server` | At least 2 replicas with readiness, PDB and anti-affinity/topology spread | Agent-serving scale-out requires cluster-wide fencing, set-based renewal, graceful drain and two-pod tests from [ADR-0023](../adr/0023-agent-gateway-ownership-and-ingestion.md). Failed critical reconciliation blocks readiness; liveness remains process-only. |
+| `inari-console` | At least 2 stateless nginx replicas with PDB and spreading | Any replica can serve a request; disruption evidence still covers the console path. |
+| PostgreSQL event delivery | Outbox plus per-handler delivery workers on the shared HA database | At-least-once/idempotent handlers, expiring claims and replay according to [ADR-0020](../adr/0020-v1-event-delivery-and-replay.md). NATS and nats-box are not candidate dependencies. |
+| Redis/shared invalidation | Required for multi-replica production authorization invalidation | Memory cache is development-only. Redis outage fails open to direct OpenFGA/PostgreSQL checks with logging/metrics; revocation convergence still requires live proof. |
+| PostgreSQL | CNPG or managed HA with TLS and PITR/WAL | Includes explicit connection budgets, monitored backup and isolated restore drills. |
+| Keycloak | At least 2 replicas with stable issuer and externalized rotated credentials | Realm sync preserves runtime-managed Organizations, groups and per-cluster clients. |
+| OpenFGA | At least 2 replicas with anti-affinity/PDB and model-compatible rollout | Empty-store rebuild and complete permission matrix follow [ADR-0021](../adr/0021-authorization-projection-and-recovery.md). Backup is mandatory until that proof passes. |
+| `inari-agent` per tenant cluster | Active-passive `replicas: 2` with leader election | Fail-closed command dispatch and checksum resync remain. N/N−1 mixed-agent rolling evidence is mandatory. |
+| `inari-kubeproxy` | Exactly 1 replica with self-healing | Outside the 99.9% control-plane claim; measure its kubectl interruption separately. |
 
-These roll up into the [production checklist](bootstrap.md#production-checklist) in the bootstrap guide — an HA deployment is not done until every item there and every entry above is satisfied.
+## Required production value boundaries
+
+The following are the **current chart value names** to use when constructing the future validated production profile. They are not a claim that current defaults are secure or that every required validation exists today. Production profile work must fail closed on insecure or invalid HA combinations.
+
+### Server and console
+
+| Chart | Required settings |
+| --- | --- |
+| `inari-server` | `replicaCount: 2`; `probes.readiness.enabled: true`; `probes.liveness.enabled: true`; `pdb.enabled: true`; `pdb.minAvailable: 1`; `podAntiAffinity.enabled: true`; production-appropriate `topologySpreadConstraints`; `cache.backend: redis`; external hardened `redis.url` (or a separately approved production Redis composition). |
+| `inari-server` kubeproxy block | `kubeproxy.replicaCount: 1`; do not scale it out as part of the control-plane HA profile. |
+| `inari-console` | `replicaCount: 2`; `pdb.enabled: true`; `pdb.minAvailable: 1`; production `affinity` and `topologySpreadConstraints` to spread replicas. |
+
+The server chart's `pdb` and `podAntiAffinity` render only when `replicaCount >= 2`. The existing Redis subchart is a development/E2E standalone option, not the required hardened production topology.
+
+### Platform dependencies
+
+| Area | Required settings / target |
+| --- | --- |
+| PostgreSQL | `postgresql.instances >= 2`; `postgresql.backup.enabled: true`; valid `postgresql.backup.objectStoreName`; production `postgresql.auth.existingSecret` rather than known development passwords; TLS and continuous WAL archiving. |
+| Keycloak | `keycloak.instances >= 2`; stable `keycloak.hostname.hostname`; `keycloak.hostname.strict: true`; external rotated admin/provisioner secrets; `keycloak.realmSync.enabled: true` only with verified preservation of runtime-managed resources. |
+| OpenFGA | Production overlay sets at least 2 replicas with anti-affinity/PDB and a tested model-compatible rolling upgrade; the current single-replica GitOps default is not production posture. |
+| Agent | `replicas: 2` and `leaderElection.enabled: true`; never run multiple active agents without the lease. |
+
+Production rendering must reject known credentials, missing external secret references, required-TLS omissions, unstable issuer, disabled required backups and single-replica hard dependencies in a declared HA profile. Positive and negative fixtures are release gates.
 
 ## Validation
 
-HA is verified as part of the golden-path test suite: with `INARI_HA=true`, the suite runs disruption assertions — pod kills against `inari-server` and dependencies mid-golden-path — and asserts zero failed user requests and clean leader/stream takeover.
+Execute the [live E2E evidence runbook](../ops/v1-live-e2e-evidence.md), including:
 
-HA test-run evidence (results, disruption timelines, verdicts) is recorded in the [load test report](../ops/load-test-v1.md), alongside the v1 scale-envelope results; the [fleet rollout game-day](../ops/fleet-rollout-gameday.md) shows the drill format used for that class of evidence.
+- two selected server pods receiving duplicate streams for one cluster, stale release/renewal checks and lost-notification fallback;
+- server pod kill, controlled node drain, dependency failover and rolling deployment during S1 traffic and commands;
+- zero failed REST user requests, ownership convergence within its documented lease SLO and agent reconnect within 30 seconds;
+- N/N−1 mixed-agent behavior, readiness removal after failed reconciliation and PDB/anti-affinity checks;
+- two-pod shared-Redis revocation within 5 seconds after reconciliation/tuple deletion, 60-second Keycloak fresh-check convergence and the ≤5-minute JWT-only bound;
+- the separately scoped single-replica kubeproxy interruption drill;
+- isolated PITR/WAL recovery at RPO ≤ 5 minutes and RTO ≤ 60 minutes with complete post-restore verification.
+
+Results, run IDs and final verdicts belong in the [load report](../ops/load-test-v1.md), [foundation review](../architecture/v1-foundation-review.md), DR runbook and evidence index. Until then every result is **NOT EXECUTED** and production HA remains unsigned.

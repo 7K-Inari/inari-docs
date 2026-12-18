@@ -1,41 +1,59 @@
 # Backup & restore (DR runbook)
 
-The control plane is recoverable from backups alone. Restorability is an M0 exit criterion: **no tenant onboards before a restore drill has passed** (plan §12.1/1).
+The selected production recovery objectives are **RPO ≤ 5 minutes** and **RTO ≤ 60 minutes**. Restorability is a release and onboarding gate: no production tenant onboards before the complete restore drill passes.
+
+!!! warning "Evidence status"
+
+    The required coordinated PITR/WAL and empty-OpenFGA recovery run is **NOT EXECUTED**. A logical fresh-kind drill is useful but does not prove the 5-minute RPO or the selected production claim.
 
 ## What must be backed up
 
-| Component | Contents | Method |
-| --- | --- | --- |
-| PostgreSQL | Control-plane state: tenants, clusters, catalog, resource instances, audit events, outbox | Scheduled `pg_dump` (or WAL + base backup for PITR) to object storage |
-| OpenFGA store | Authorization model + relationship tuples | Store export; **also re-derivable** — the periodic reconciler re-derives tuples from PostgreSQL, so a tuple restore is a fallback, not a requirement |
-| Keycloak config | `inari` realm, Organizations, clients, IdP brokering, group mappings | Realm export (JSON) + Keycloak DB backup; per-cluster client secrets are rotatable, not backed up |
-| NATS | Internal event bus | Transient by design — no backup; the outbox in PostgreSQL is the source of truth for event replay |
+| Component | Required contents and method |
+| --- | --- |
+| PostgreSQL | Base backup plus continuous WAL archiving for PITR, with scheduled logical backups as a supplement. Includes tenants, clusters, catalog, inventory, audit, outbox and per-handler delivery state. Verify backup readability and monitor failures. |
+| OpenFGA | Authorization model and relationship tuples. **Backup is mandatory until an empty-store rebuild passes the complete permission matrix.** The rebuild remains part of DR verification afterward. |
+| Keycloak | `inari` realm configuration and its database, including runtime-managed Organizations, groups, IdP brokering and per-cluster clients. Realm export supplements, but does not replace, required database/runtime-state recovery. Rotatable secrets are handled through the credential recovery procedure. |
+| Redis | No durable authorization state; restore the production service/configuration and let cache entries rebuild. Direct OpenFGA/PostgreSQL fail-open behavior applies during cache outage. |
+| NATS / nats-box | Not v1 candidate dependencies. Backup and restore must succeed with both absent; no JetStream backup is part of the candidate procedure. |
 
-Backup jobs are installed by the platform baseline chart and write to the object-storage bucket configured at bootstrap. Verify backups exist daily; alert on missing/failed backup runs.
+## Objectives and verification boundary
+
+- **RPO:** the isolated PITR target must be restored to a point no earlier than five minutes before the simulated incident and must contain the expected timestamped sentinel and pre-incident state.
+- **RTO:** starts at incident declaration and ends only after every verification below passes. First-pod readiness is not recovery completion.
+- **Isolation:** restore into an isolated cluster or namespace. Do not destroy the shared source environment merely to demonstrate deletion.
+
+The full fault configuration, run IDs and sanitized artifacts are defined in the [v1 live E2E evidence runbook](../ops/v1-live-e2e-evidence.md).
 
 ## Restore procedure
 
-1. **Stand up a clean platform cluster** — run [day-0 bootstrap](bootstrap.md) with the same hostnames/OIDC issuer.
-2. **Stop writers** — scale `inari-server` to 0.
-3. **Restore PostgreSQL** — restore the latest dump (or PITR to just before the incident). Confirm the outbox table is present.
-4. **Restore Keycloak** — restore its database, then re-import the realm export if the DB restore predates it. Verify the `inari` realm, Organizations, and per-cluster OIDC clients exist.
-5. **Restore OpenFGA** — import the latest store export **or** load the authorization model and let the tuple reconciler re-derive tuples from PostgreSQL (slower; safe).
-6. **Restart the control plane** — scale `inari-server` back up. Agents reconnect automatically (backoff + checksum resync); desired state converges without re-registration.
-7. **Verify** — checklist below.
+1. **Declare and timestamp the incident.** Record the incident time, exact source SHAs/digests and restore topology. Verify continuous WAL archiving and take a fresh logical backup. Commit a timestamped DR sentinel and record its commit timestamp.
+2. **Stand up an isolated target.** Use the same stable hostnames/OIDC issuer required by the candidate and a production-equivalent dependency profile. Do not start candidate writers against the source state.
+3. **Restore PostgreSQL with PITR/WAL.** Choose a target no earlier than incident-minus-5-minutes. Verify the sentinel, tenants, audit, outbox and delivery state. Confirm the candidate does not require a legacy schema or automatic destructive reset.
+4. **Restore Keycloak.** Restore its database and realm configuration, preserving runtime-managed Organizations, groups and per-cluster clients. Verify the stable issuer and required administrative/client authentication.
+5. **Recover OpenFGA.** Restore the mandatory model/tuple backup and also prove the required rebuild path into an **empty** store from current PostgreSQL/Keycloak state. Run the complete allow/deny matrix: empty organizations, deleted teams, every parent edge, platform admins and resource-target grants.
+6. **Start the candidate without NATS or nats-box.** Restore production shared Redis invalidation and required secrets. Readiness must wait for PostgreSQL, OpenFGA model compatibility and successful critical reconciliation.
+7. **Replay and reconnect.** Verify outbox/delivery replay without false completion or visible duplicate effects, canonical API/UI smoke and agent reconnection/checksum resync. Confirm no unintended command effects.
+8. **Complete verification and stop the RTO clock.** Record actual RPO/RTO only after the entire checklist passes.
 
 ## Post-restore verification checklist
 
-- [ ] OIDC login works; tenant switcher shows all organizations
-- [ ] OpenFGA `Check` succeeds for a known tenant admin and fails for a non-member
-- [ ] All clusters show connected agents (allow for resync lag)
-- [ ] Audit log queryable for pre-incident events
-- [ ] A no-op deploy request renders and reaches tenant Git (end-to-end smoke)
-- [ ] Backup jobs resumed against the new cluster
+- [ ] Expected DR sentinel and pre-incident tenant/audit/outbox state are present within RPO.
+- [ ] OIDC login and stable issuer work; Organizations, groups and per-cluster clients are preserved.
+- [ ] Empty-store OpenFGA rebuild passes the complete allow/deny matrix, including empty orgs and deleted teams.
+- [ ] Startup reconciliation failure blocks readiness; healthy candidate readiness requires all critical dependencies.
+- [ ] Outbox/delivery replay completes with no false completion or visible duplicate effects.
+- [ ] Audit history is queryable; audit remains application-level append-only, not a WORM/compliance claim.
+- [ ] All agents reconnect and resync within the required evidence gate, with no unintended command effects.
+- [ ] Canonical API/UI smoke and a no-op tenant-Git deploy render pass.
+- [ ] Backup/WAL archiving resumes against the recovered target and a readable verification backup is produced.
+- [ ] Run-scoped resources and the isolated target are cleaned up according to the evidence runbook, and the source environment is restored to its intended schedule/topology.
 
-## Drill cadence
+## Drill cadence and evidence
 
-A full restore drill runs at least once per milestone and after any change to the backup jobs. Drill results are recorded in the ops section (see the [upgrade/downgrade drill](../ops/upgrade-downgrade-drill.md) for the format).
+Run the complete drill before production onboarding, at least once per milestone, and after changes to backup, schema, event delivery, authorization projection or recovery tooling. Record backup/restore logs, timestamps, row/tuple counts, permission results, agent/event verification and cleanup proof.
+
+Sanitized results are indexed by the [live E2E evidence runbook](../ops/v1-live-e2e-evidence.md), appended to the [v1 foundation review](../architecture/v1-foundation-review.md) and linked from the [cleanup assessment](../ops/v1-cleanup-assessment.md). Failed required checks block release and must be fixed and rerun.
 
 !!! note "Tenant-side state"
 
-    Tenant clusters keep reconciling autonomously through a control-plane outage (pull-never-push, desired-state design). A control-plane restore does not touch tenant workloads; agent resync reconciles any status gap on reconnect.
+    Tenant clusters keep reconciling autonomously through a control-plane outage. A control-plane restore does not touch tenant workloads; agent resync reconciles any status gap on reconnect.
