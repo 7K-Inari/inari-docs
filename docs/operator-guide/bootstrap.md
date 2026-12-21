@@ -18,7 +18,7 @@ How the first platform cluster and control plane are installed. Inari never requ
    helm registry login ghcr.io
    ```
 
-2. **Install the platform baseline chart** — Keycloak (`inari` realm + Organizations), PostgreSQL, NATS, OpenFGA, ESO, cert-manager:
+2. **Install the platform composition** — Keycloak (`inari` realm + Organizations), PostgreSQL, OpenFGA, shared Redis invalidation, ESO and cert-manager. The control plane uses PostgreSQL outbox/delivery workers; NATS and nats-box are not v1 candidate dependencies:
 
    ```bash
    helm upgrade --install inari-platform oci://ghcr.io/7k-inari/charts/inari-platform \
@@ -36,11 +36,15 @@ How the first platform cluster and control plane are installed. Inari never requ
 
    Key values: console/agent-gateway hostnames, OIDC issuer URL, initial organization name, image pull policy/signing verification (cosign policy is on by default).
 
-4. **Verify**: console reachable, OIDC login works, `inari-server` health endpoint returns OK, OpenFGA store loaded.
+4. **Verify**: console reachable, OIDC login works, `inari-server` readiness returns OK with PostgreSQL/OpenFGA and successful critical reconciliation, and the OpenFGA model is compatible. Liveness alone is not installation verification.
 
 5. **First login & seed**: log in as the platform admin, create the first Organization (tenant), and confirm OpenFGA checks enforce on all API routes.
 
 6. **Run the backup job once and then a restore drill** before onboarding any tenant — see the [DR runbook](backup-restore.md). No tenant onboards before restore is tested.
+
+!!! warning "Pre-v1 fresh baseline"
+
+    [ADR-0019](../adr/0019-pre-v1-clean-baseline.md) permits one coordinated empty-database reset for explicitly recreated development/staging environments. The new baseline must reject an unrecognized or legacy database safely. Never point it at an old database expecting an in-place upgrade, and never drop or recreate an environment automatically. Back up, obtain operator approval and follow the coordinated recreation procedure. Normal expand/contract compatibility resumes immediately after the baseline.
 
 ## Platform Vault setup (cluster registration exchange)
 
@@ -114,12 +118,21 @@ For development, the same charts install into a kind cluster via the dev-env scr
 
 ## Production checklist
 
-- [ ] External PostgreSQL (or managed) instead of the in-cluster default
-- [ ] Backups scheduled + restore drill passed ([DR runbook](backup-restore.md))
+The selected production claim requires the [HA posture](high-availability.md) and the [live E2E evidence](../ops/v1-live-e2e-evidence.md), not just a successful installation or non-HA smoke run.
+
+- [ ] Validated production profile rejects known development credentials, missing external secret references, required-TLS omissions, unstable issuer and invalid single-replica HA dependencies
+- [ ] HA PostgreSQL (CNPG or managed) with TLS, explicit connection budgets, continuous WAL archiving and PITR
+- [ ] At least two server, console, Keycloak and OpenFGA replicas with readiness, PDB and appropriate spreading
+- [ ] Shared Redis invalidation configured for multi-replica production; memory-only cache confined to development
+- [ ] Stable public Keycloak hostname/issuer and rotated external admin/provisioner credentials
+- [ ] Realm synchronization tested to preserve runtime-managed Organizations, groups and per-cluster clients
+- [ ] PostgreSQL outbox/delivery workers healthy; no NATS or nats-box dependency in the candidate
+- [ ] Backups monitored and isolated restore drill passed with **RPO ≤ 5 minutes** and **RTO ≤ 60 minutes**, including empty-OpenFGA rebuild and full post-restore verification
+- [ ] Two-pod ownership, single-pod/node disruption, rolling N/N−1 and revocation evidence passed
+- [ ] Kubeproxy remains one replica outside the control-plane HA claim; kubectl interruption/self-healing RTO recorded separately
 - [ ] cosign image-signature verification enabled
 - [ ] Agent gateway endpoint on a dedicated hostname with TLS
-- [ ] Keycloak admin credentials rotated out of install-time defaults
-- [ ] Audit log export target configured
+- [ ] Audit log export target configured; no WORM/immutable-compliance claim is implied
 - [ ] Platform Vault configured for the registration exchange (Kubernetes auth role `inari-server`) — see above
 - [ ] (Zone vending only) management account connected — see [Tenant Zones](tenant-zones.md)
 

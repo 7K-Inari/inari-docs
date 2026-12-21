@@ -6,6 +6,10 @@
 **Audience:** Platform engineering leadership, founding engineers
 **Status:** v1 draft · 2026-08-13
 
+!!! note "Approved v1 baseline updates (2026-12-18)"
+
+    ADR-0019–0023 now govern the coordinated pre-v1 baseline, PostgreSQL event workers, authorization recovery, production dependencies and agent ownership/ingestion. These are accepted target decisions, not evidence that implementation or live verification is complete. Scale, disruption, revocation and DR results are **NOT EXECUTED**; see the [v1 foundation review](v1-foundation-review.md) and [live E2E evidence runbook](../ops/v1-live-e2e-evidence.md).
+
 ---
 
 ## 1. Executive Summary
@@ -126,7 +130,7 @@ Three trust zones:
 | GitOps engine | **ArgoCD** in tenant clusters; agent renders instances to tenant Git + registers Applications | Execution stays tenant-local; status/health stream back via agent informers |
 | Cloud provisioning | **Crossplane** (provider-aws), per-account `ProviderConfig`; auth = pod identity via the cluster's OIDC issuer — **IRSA where the cluster is EKS, web identity otherwise** — on whichever cluster runs the provisioning (platform cluster for zone vending/platform resources; tenant cluster for developer-installed providers) | Blast-radius isolation per tenant account; no secrets in etcd |
 | Secrets | **External Secrets Operator**: namespaced `SecretStore` per tenant, governed `ClusterSecretStore` for platform | Ecosystem standard; backend policy scoped to tenant path prefix |
-| Database | **PostgreSQL** (control plane state), optional NATS for the internal event bus | Single-node start; outbox pattern for events/audit |
+| Database and event delivery | **PostgreSQL** for control-plane state, transactional outbox and per-handler delivery workers | PostgreSQL is the system of record and replay source; no v1 internal NATS dependency, with a future evidence-gated relay seam (ADR-0020) |
 | UI | **React + TypeScript + Vite**, Tailwind + shadcn/ui, RJSF for schema-driven forms, **Module Federation** for extensions | Matches extensibility model; schema-driven forms are the catalog's rendering engine |
 | Controller framework | **controller-runtime / kubebuilder** for `inari-agent` | Ecosystem standard |
 
@@ -141,7 +145,7 @@ Three trust zones:
 │  Platform Cluster (central)                                                  │
 │   ├─ inari-server  (API, console host, agent gateway, catalog, audit, authz) │
 │   ├─ Keycloak      (realm "inari" + Organizations; platform SSO)             │
-│   ├─ PostgreSQL / NATS                                                       │
+│   ├─ PostgreSQL · transactional outbox + per-handler delivery workers         │
 │   ├─ Hub GitOps stack (ArgoCD + KRO + Crossplane — platform-scoped resources)│
 │   └─ Platform apps (Helm/KRO catalog: keycloak, cert-manager, ESO, ArgoCD…)  │
 └───────────────▲─────────────────────────────────────────────▲────────────────┘
@@ -168,12 +172,12 @@ One binary, strict module boundaries, each behind an internal interface so a mod
 | **API Gateway / BFF** | REST/OpenAPI surface for console & CLI; authn (OIDC JWT validation), coarse authz, rate limits | Gateway = coarse PEP (valid JWT, tenant claim); services = fine PEP |
 | **Tenancy & Identity** | Tenant (Keycloak Organization) lifecycle, teams/groups, membership sync, invitations | Tenant ID is a stable `org:<id>`; group paths `tenant-<slug>/<team>` drive k8s RBAC mapping |
 | **Cluster Registry** | Registered clusters, registration tokens, per-cluster identity, connection health | Cluster record holds cert/client identity + reported k8s version/labels — never a kubeconfig |
-| **Agent Gateway** | gRPC stream termination, per-agent queues, heartbeat, checksum resync, command dispatch | At-least-once delivery + idempotent handlers; agent ID from token claim, never self-asserted |
+| **Agent Gateway** | gRPC stream termination, cluster-wide session ownership, per-agent durable queues, heartbeat, checksum resync, command dispatch | At-least-once delivery + idempotent handlers; agent ID from token claim. Cross-pod fencing, notification/fallback and set-based ingestion follow ADR-0023 |
 | **Catalog Service** | Normalizes discovered capabilities + curated packages into Catalog Items; versioning; per-tenant visibility policies; schema/UI-hint storage | Sources: agent capability events, `inari-catalog` OCI artifacts |
 | **Orchestrator** | Turns a deploy request into desired state: render RGD instance → tenant Git commit/PR → ArgoCD Application registration (via agent command) | All execution tenant-local; control plane stores intent + status |
 | **Cloud Accounts** | AWS account registration (account ID, role ARN, external ID), validation (`sts:AssumeRole` dry-run), per-account Crossplane `ProviderConfig` materialization | Never stores keys |
 | **Resources Inventory** | `ResourceInstance` records streamed from agents (owner, catalog item, cluster, health, status) | Feeds the developer control-plane view and future scorecards |
-| **Audit** | Immutable audit event log (who/what/where/when) for every action incl. impersonation and agent syncs | Append-only; outbox-written; exportable |
+| **Audit** | Application-level append-only audit event log (who/what/where/when) for every action incl. impersonation and agent syncs | Outbox-written and exportable; PostgreSQL superusers can alter rows, so no WORM/immutable-compliance claim |
 | **Approvals** | Approval workflows on catalog actions (per-item policy: auto / peer / platform-admin) | Governance boundary between tenant autonomy and platform control |
 | **Notifications** | Slack/webhook/email on approvals, capability changes, provisioning completion | v1: Slack + generic webhook |
 | **Extension Host** | Loads backend plugins (gRPC sidecars, go-plugin-style handshake, versioned contract); exposes plugin endpoints via authenticated reverse-proxy path `/api/extensions/<name>/*` (ArgoCD proxy-extension model) | Plugins inherit Inari authn/authz; first-party extensions (e.g., `inari-ext-argocd`) use the same SDK |
@@ -229,7 +233,10 @@ A kubebuilder-built controller deployed by a single install manifest (or Helm) i
 
 - **Model:** `organization → tenant → cluster → cloud_account → catalog_item → resource_instance → tenant_zone`, permissions inherited down the chain (org admin ⇒ tenant admin ⇒ cluster operator ⇒ resource editor); tuples reference teams (`team#member`), never individuals. Org roles (`org-admin`, `platform-engineer`, `developer`, `viewer`) seed the base tuples at tenant creation.
 - **Deployment:** OpenFGA runs on the platform cluster — itself installed from the platform-app catalog (dogfooding §5.6).
-- **Tuple sync:** the resource-lifecycle event stream (outbox → NATS) drives a tuple writer; a periodic reconciler re-derives tuples from PostgreSQL to heal dual-write drift.
+- **Projection and recovery:** OpenFGA is a complete current-state projection of PostgreSQL/Keycloak, including empty organizations, every parent edge and resource-target grants, with deleted state excluded/retracted. An empty-store rebuild and full allow/deny matrix are P0 recovery gates (ADR-0021).
+- **Model/readiness:** Go `ModelV1` is canonical, content-hashed and release-pinned. Readiness requires PostgreSQL, OpenFGA model compatibility and successful initial critical reconciliation; liveness remains process-only.
+- **Tuple sync:** the PostgreSQL outbox and per-handler workers drive incremental tuple writes; the shared projection rebuilder heals drift and supports recovery. Historical deltas alone are not a rebuild.
+- **Shared invalidation:** multi-replica production requires Redis/shared invalidation with 5s cross-pod cached denial after reconciliation/tuple deletion, 60s Keycloak group-removal fresh-check convergence and a ≤5-minute JWT-only bound. Memory is development-only and cache outages retain direct-check fail-open behavior.
 - **PEP split:** gateway = coarse (valid JWT, org claim, route-level); services = fine (`Check` with object id; `ListObjects` to filter console/CLI list views).
 - **Why v1, not v2:** tenancy, hierarchy, and cross-tenant guests are day-one requirements for Inari, and retrofitting ReBAC later means rewriting every check. OpenFGA over SpiceDB for operational simplicity; both sit behind the same `Authorizer` interface if ZedToken-grade consistency is ever required.
 
@@ -249,7 +256,7 @@ Three catalog sources, one normalized `CatalogItem` model:
 
 The platform cluster is both the **host of the control plane** and a **first-class deployment target**:
 
-- Runs Keycloak, PostgreSQL/NATS, the control plane, and platform apps from the curated catalog (Helm/KRO).
+- Runs Keycloak, PostgreSQL outbox/delivery state, shared production Redis invalidation, OpenFGA, the control plane, and platform apps from the curated catalog (Helm/KRO).
 - **Platform-scoped resources** requested by tenants (Keycloak realm/client, DNS records, cert issuers, tenant namespaces on the hub) are **rendered by the control plane** (`inari-server`) as native manifests / KRO instances / Crossplane claims into the hub-facing platform GitOps repo under tenant-scoped paths, and applied by hub ArgoCD — KRO RGDs (`tenantnamespace`) and Crossplane `provider-keycloak` reconcile them (ADR-0017; the dedicated `inari-operator` is retired).
 - Tenant access to platform-cluster resources is governed by repo-level authorization: the server is the only writer to the platform repo (direct or PR per commit policy), with ArgoCD AppProject destination restrictions as belt-and-suspenders (ADR-0017, D3).
 
@@ -307,7 +314,7 @@ TenantZone (zoneId → orgId, cloudAccountId, clusterId, tier, state, provisione
 - All agent identity from short-lived OIDC JWTs with hardcoded `cluster_id`; bootstrap tokens are one-time + TTL'd.
 - All cross-boundary cloud auth via short-lived assumed-role sessions.
 - Per-tenant isolation: Keycloak Organizations, per-cluster control-plane partitioning, per-account ProviderConfigs, namespaced ESO SecretStores, admission policies blocking cross-tenant references.
-- Every mutation (incl. impersonated) emits an immutable audit event.
+- Every mutation (incl. impersonated) emits an application-level append-only, exportable audit event. This is not a WORM or immutable-compliance claim; PostgreSQL superusers can alter rows.
 - Supply chain: OCI-signed catalog artifacts (cosign), checksum-verified plugin binaries, SLSA provenance on release images.
 
 ### 5.11 Fleet, Lifecycle & Policy Management
@@ -356,6 +363,19 @@ A platform-engineer-only, platform-scoped Catalog Item (`tenant-zone-aws`, packa
 
 **v1 scope:** AWS-only, EKS-only, new accounts under an existing AWS Organization. Ships a single **starter tier** (one region; EKS with a minimal managed node group, e.g. 2× t3.large) and requests only the **minimum AWS account-creation quota** needed to start — additional tiers land with demand. Later: import existing org accounts, Control Tower/AFT coexistence, additional cluster distros, Azure/GCP zones.
 
+### 5.13 Production availability, scale and recovery baseline
+
+The selected production release is governed by ADR-0020–0023 and the [v1 foundation review](v1-foundation-review.md).
+
+- **Availability scope:** the 99.9% target and zero failed user requests for one pod/node loss cover REST/API and agent control paths. Server, console, Keycloak and OpenFGA require validated multi-replica profiles; PostgreSQL requires HA/TLS; multi-replica production requires shared Redis invalidation. Development defaults do not establish this claim.
+- **Kubeproxy boundary:** the dedicated kubectl/kubeproxy data plane remains one replica with self-healing and is explicitly outside that claim. Kubectl interruption/RTO is measured while REST/API and agent control paths remain healthy.
+- **Scale:** the fixed v1 gate is **100 clusters, 5,000 resource instances and 50 active sync streams**. **200 clusters/10,000 instances/100 active syncs** and a separate **2× orchestration-event** run are diagnostics, not hidden launch requirements; 1,000+ agents remain future architecture runway.
+- **Disruption access:** full coordinated scaling, rollouts, pod kills, dependency outages and isolated restore drills are approved only after the disposable-E2E preflight proves the intended target. Run-scoped fixtures, secret sanitization and cleanup/restoration are mandatory, including interrupted runs.
+- **Recovery:** continuous WAL archiving and PITR must prove **RPO ≤ 5 minutes** and **RTO ≤ 60 minutes** through PostgreSQL/Keycloak restoration, empty-OpenFGA rebuild, full permission matrix, audit/outbox/delivery replay and agent reconnection.
+- **Tenant invariants:** the fresh schema implements the composite tenant constraints, explicit addon scope and adversarial-test matrix in the foundation review. Universal PostgreSQL RLS is not a default v1 requirement.
+
+All numeric gates and execution procedures live in the [live E2E evidence runbook](../ops/v1-live-e2e-evidence.md). Current results are **NOT EXECUTED**, so these requirements remain release-blocking.
+
 ---
 
 ## 6. Repository Topology
@@ -366,7 +386,7 @@ Polyrepo under a single GitHub org, e.g. **`inari-dev`** (mirrors how k8s ecosys
 
 | # | Repo | Contents | Stack | Versioned artifact |
 | --- | --- | --- | --- | --- |
-| 1 | **`inari-server`** | Control plane: REST API/BFF, agent gRPC gateway, tenancy, cluster registry, catalog service, orchestrator, cloud accounts, resources inventory, audit, approvals, notifications, extension host | Go, PostgreSQL, chi/Huma, NATS | Container image `inari/server` |
+| 1 | **`inari-server`** | Control plane: REST API/BFF, agent gRPC gateway, tenancy, cluster registry, catalog service, orchestrator, cloud accounts, resources inventory, audit, approvals, notifications, extension host | Go, PostgreSQL outbox/delivery workers, chi/Huma, OpenFGA | Container image `inari/server` |
 | 2 | **`inari-agent`** | Tenant-cluster controller: registration/bootstrap, capability discovery watches, gRPC client, GitOps renderer, ArgoCD command proxy, status streamer | Go, controller-runtime | Container image `inari/agent` + install manifests |
 | 3 | ~~**`inari-operator`**~~ (archived) | Retired platform-cluster operator (ADR-0017): its platform-scoped resources moved to server-rendered hub GitOps + KRO/Crossplane; repo archived | Go, controller-runtime | — (no longer published) |
 | 4 | **`inari-ui`** | Web console (host shell, all first-party pages), design system, schema-form renderer | React, TS, Vite, Tailwind, shadcn/ui, RJSF, Module Federation | Static bundle served by `inari-server` |
@@ -450,7 +470,7 @@ MoSCoW prioritization. **M = v1.0 must**, S = v1.0 should (first to slip), C = v
 
 All ten recommendations below are committed: P0/P1 items are in §7.1/§7.2 as **M**, the rest as **S** with their target v1.x release. The numbered list keeps the evidence trail.
 
-1. **Audit logging (P0)** — table stakes in every commercial IDP, painful in OSS Backstage[^17^]; a wedge for Inari. Immutable events for every action incl. agent syncs.
+1. **Audit logging (P0)** — table stakes in every commercial IDP, painful in OSS Backstage[^17^]; a wedge for Inari. Application-level append-only, exportable events for every action incl. agent syncs, without a WORM/immutable-compliance claim.
 2. **Approval workflows (P0)** — Port ships them natively[^17^], Kratix added them in 2026[^18^]; they are the governance boundary in a multi-tenant platform.
 3. **ESO/secrets integration (P0)** — namespaced SecretStores per tenant[^19^]; "secrets sync" as a discoverable catalog capability.
 4. **RBAC mapping UX (P1, differentiator)** — the Keycloak-groups→cluster-roles mapping is a notorious pain point (KubeVela built multi-cluster authz over exactly this)[^20^].
@@ -539,7 +559,7 @@ Assumptions: 4–6 engineers, polyrepo, 2-week iterations. Milestones are capabi
 ### M0 — Foundations (wks 1–5)
 
 - Repo scaffolding (server, agent, ui, api, charts), CI/CD, signing, dev env (kind-based local platform cluster)
-- **Day-0 bootstrap:** scripted first-platform-cluster install via `inari-release-bundle` (Inari never requires Inari to install); **backup/restore runbook** for PostgreSQL, OpenFGA store, Keycloak config, NATS
+- **Day-0 bootstrap:** scripted first-platform-cluster install via `inari-release-bundle` (Inari never requires Inari to install); **backup/restore runbook** for PostgreSQL PITR/WAL, OpenFGA model/tuples and Keycloak configuration, with no NATS/nats-box candidate dependency and production targets RPO ≤ 5 minutes/RTO ≤ 60 minutes
 - Keycloak integration: `inari` realm, Organizations, console SSO login, tenant switcher
 - Core data model + tenancy service; audit outbox; **OpenFGA** on the platform cluster (authorization model v1, `Authorizer` interface, tuple writer fed by the outbox)
 - **Exit:** log in via OIDC, create org/teams, OpenFGA checks enforced on all API routes, empty shell UI with tenant context, **control plane restored from backup in a DR drill**
@@ -579,8 +599,9 @@ Assumptions: 4–6 engineers, polyrepo, 2-week iterations. Milestones are capabi
 - UI Module Federation remotes + blueprint slots; `inari-ui-plugin-sdk` + dev harness
 - Scaffolding/templates; CLI v1; docs site; scorecards v1 (capability-fed readiness rules)
 - Fleet Manager: ClusterSets, staged rollouts (canary/waves, health + approval gates, rollback), drift detection (report-only), agent upgrade channels, policy compliance view
-- Security review (threat model per trust zone), load test against the **v1 scale envelope** (100 clusters, 5k resource instances, 50 concurrent agent streams, agent churn), upgrade/downgrade drills, fleet rollout game-day
-- **Exit:** v1.0 — a third party can write an extension; a pilot team runs production workloads
+- Security review (threat model per trust zone), baseline/candidate load tests against the **v1 scale gate** (100 clusters, 5k resource instances, 50 active sync streams, agent churn), 200-cluster/10k-instance/100-active-sync and 2× event diagnostics, upgrade/downgrade drills, fleet rollout game-day
+- Production evidence: two-pod ownership and disruption, shared-Redis revocation, separately scoped kubeproxy interruption, and isolated PITR/empty-OpenFGA recovery at RPO ≤ 5 minutes/RTO ≤ 60 minutes
+- **Exit:** v1.0 — a third party can write an extension, and the coordinated candidate passes every selected production scale/HA/revocation/recovery gate. A pilot or non-HA smoke result alone is insufficient for the production claim
 
 ### v1.x committed schedule (all recommended additions included)
 
@@ -606,7 +627,7 @@ Assumptions: 4–6 engineers, polyrepo, 2-week iterations. Milestones are capabi
 | Catalog rot | Differentiator lost | Catalog is machine-generated by design; curated packages are versioned OCI artifacts with CI tests |
 | Multi-tenant lifecycle bugs (Kratix postmortem: shared-namespace deletion wiped co-tenant)[^18^] | Cross-tenant data loss | Ownership semantics in `ResourceInstance`; admission policies; no shared tenant namespaces by default; chaos/e2e tests for teardown |
 | Fleet-wide change blast radius (bad provider/policy/agent version rolled to every cluster) | Multi-tenant outage | Staged rollouts: canary ClusterSet first, health + approval gates, rollback-by-snapshot, cordon; policy packs and agents tested in catalog/contract CI before any wave |
-| OpenFGA dual-write drift (tuples out of sync with resource DB) | Authorization incorrectness | Outbox-driven tuple writer + periodic reconciler re-deriving tuples from PostgreSQL; contract tests on every lifecycle event |
+| OpenFGA projection drift (tuples out of sync with resource DB) | Authorization incorrectness | Outbox-driven incremental tuple writer plus complete current-state rebuild, pinned model/readiness checks and full allow/deny matrix on empty-store recovery (ADR-0021) |
 | Tenant-zone vending quotas & long async AWS ops (CreateAccount/CloseAccount limits) | Stuck/zombie zones | Quota pre-flight checks, resumable idempotent state machine, sub-resource status tracking, manual-intervention path |
 | Realm-per-tenant temptation | IdP collapse at scale | Organizations for tenancy (GA KC 26); tenant realms only as workload-federation resources |
 | Agent protocol churn | Cross-repo breakage | `inari-api` contract repo + versioned protos + contract CI |
@@ -625,6 +646,11 @@ Assumptions: 4–6 engineers, polyrepo, 2-week iterations. Milestones are capabi
 | 5 | Agent upgrade contract | Control plane supports agent versions **N and N−1**, enforced by contract CI; channel-based auto-upgrades (`stable`/`canary`) | §5.11 |
 | 6 | Multi-org users UX | Global **"All tenants" home** (aggregated resources, approvals, notifications), fast switcher with recents, strict per-org scoping once selected, deep links carry tenant context | §8.1 |
 | 7 | Tenant zone tiers/quota | Single **starter tier** at v1 (one region, minimal managed node group, e.g. 2× t3.large); request the **minimum AWS account-creation quota**; more tiers with demand | §5.12 |
+| 8 | Pre-v1 compatibility reset | One coordinated empty-database/contract baseline with safe old-schema rejection, no automatic destruction and retained N/N−1; additive gates resume immediately afterward | ADR-0019, §5.13 |
+| 9 | Internal event delivery | PostgreSQL outbox and per-handler workers with at-least-once/idempotent replay; no v1 internal NATS dependency and no dual runtime mode | ADR-0020, §5.13 |
+| 10 | Authorization recovery and invalidation | Complete current-state OpenFGA projection, pinned model/readiness and shared production Redis invalidation with numeric revocation bounds | ADR-0021, §5.4 |
+| 11 | Production HA and recovery scope | 99.9%/zero-failed-request single-pod/node claim covers REST/API and agent control only; kubeproxy is outside it; RPO ≤ 5m/RTO ≤ 60m | ADR-0022, §5.13 |
+| 12 | Agent multi-replica ownership and scale | Cluster-wide fencing, command wakeups/fallback, set-based ingestion, material-status suppression and token jitter; 100-cluster gate and 200 diagnostic | ADR-0023, §5.13 |
 
 ## 12. Pre-Implementation Agenda — resolve, explore, watch
 
@@ -636,10 +662,10 @@ Topics to settle *before* or *during* early implementation. Nothing here invalid
 
 | # | Topic | Why it blocks | Recommendation |
 | --- | --- | --- | --- |
-| 1 | **Day-0 bootstrap & DR** ("who watches the watcher"): how the first platform cluster + control plane is installed; backup/restore of PostgreSQL, OpenFGA store, Keycloak config, NATS | Inari must not require Inari to install; no tenant onboards before restore is tested | `inari-release-bundle` + documented bootstrap script; tested backup/restore runbook as an M0 exit criterion |
+| 1 | **Day-0 bootstrap & DR** ("who watches the watcher"): how the first platform cluster + control plane is installed; backup/restore of PostgreSQL, OpenFGA model/tuples and Keycloak config without a NATS dependency | Inari must not require Inari to install; no tenant onboards before restore is tested | `inari-release-bundle` + documented bootstrap script; PITR/WAL and full recovery verification as M0/production gates with RPO ≤ 5 minutes and RTO ≤ 60 minutes |
 | 2 | **Git provider matrix & git auth**: GitHub-only at v1? GitLab/self-hosted timing? Where agent git-write credentials live | Touches `inari-api` contracts and the agent | GitHub first (GitHub App credentials delivered via ESO — never PATs); GitLab in v1.x; provider abstraction in the orchestrator from day one |
 | 3 | **Brownfield adoption semantics**: what happens to pre-existing ArgoCD/operators/resources when a cluster registers | Undecided semantics become data-destroying edge cases | Three modes per resource: adopt (under management), observe-only (inventory, no mutation), ignore; default = observe-only |
-| 4 | **Agent footprint budget & v1 scale envelope** | Starter-tier EKS nodes are small; M4 load test needs targets | Agent ≤ 100m CPU / 128Mi; control plane tested at 100 clusters / 5k resource instances / 50 concurrent agent streams |
+| 4 | **Agent footprint budget & v1 scale envelope** | Starter-tier EKS nodes are small; M4 load test needs targets | Agent ≤ 100m CPU / 128Mi; control-plane release gate at 100 clusters / 5k resource instances / 50 active sync streams; 200 clusters / 10k instances / 100 active syncs plus 2× events as diagnostics |
 | 5 | **Network constraints stance**: corporate egress proxies, TLS inspection, air-gapped | gRPC streams through intercepting proxies fail in surprising ways | v1: document egress-only support + proxy guidance; WebSocket fallback and air-gapped support deferred with stated triggers |
 
 ### 12.2 Research / spike during M0–M1
@@ -658,7 +684,7 @@ None of the below is v1/v1.x work. Each item lists the trigger that pulls it int
 
 | # | Topic | Trigger to act |
 | --- | --- | --- |
-| 11 | **Control-plane downtime posture as a product claim** — agents reconcile autonomously through partitions | Make it a tested, documented claim before using it in services marketing/SLOs |
+| 11 | **Extended control-plane downtime claims** beyond the selected v1 single-pod/node HA scope — agents reconcile autonomously through partitions | The v1 REST/API and agent-control HA claim is a required release gate, not deferred. Make any broader zone/multi-region or services-marketing downtime claim only after separately reviewed evidence |
 | 12 | **Compliance & data residency** — tenants export metadata only; SOC2 timeline | Gates enterprise *sales*, not code — start early if services target enterprises |
 | 13 | **Community hygiene** — "Inari" trademark/domain/GitHub-org availability, DCO vs CLA, SECURITY.md + disclosure policy, supported-versions policy | Before public launch; trivial now, painful after |
 | 14 | **Accessibility (WCAG) & console i18n** | First enterprise/design-partner requirement |
