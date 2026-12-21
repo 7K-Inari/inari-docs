@@ -35,6 +35,12 @@ The full fault configuration, run IDs and sanitized artifacts are defined in the
 7. **Replay and reconnect.** Verify outbox/delivery replay without false completion or visible duplicate effects, canonical API/UI smoke and agent reconnection/checksum resync. Confirm no unintended command effects.
 8. **Complete verification and stop the RTO clock.** Record actual RPO/RTO only after the entire checklist passes.
 
+## Current NATS-free script and evidence contract
+
+The bundle's `backup.sh` and `restore.sh` use direct CNPG `kubectl exec` for PostgreSQL and a restricted, digest-pinned one-shot curl Job for Keycloak/OpenFGA HTTP. No step resolves or executes `nats-box`, and format-v2 manifests set `natsRequired: false`. Legacy JetStream archives are rejected rather than silently losing history. The Job mounts no Kubernetes service-account token, adds no RBAC, and uses named `secretKeyRef` credentials only.
+
+A logical `make dr-drill` run ends with `LOGICAL RESTORE PASSED — RPO/RTO NOT PROVEN`. For the coordinated full run, supply `DR_INCIDENT_EPOCH`, `DR_PITR_TARGET_EPOCH`, `DR_SENTINEL_EPOCH`, `DR_SENTINEL_RECOVERED=true`, `DR_WAL_ARCHIVE_EPOCH`, an executable `DR_VERIFY_HOOK`, `--evidence-dir`, and `--require-full-recovery`. The hook performs empty-store OpenFGA rebuild, the complete permission matrix, outbox replay, canonical smoke, and agent reconnect. RPO must be 0–300 seconds and RTO 0–3600 seconds; missing evidence is not a pass. `scripts/restore.sh --skip-postgres` prevents the logical supplement from overwriting an externally completed PITR result.
+
 ## Post-restore verification checklist
 
 - [ ] Expected DR sentinel and pre-incident tenant/audit/outbox state are present within RPO.
