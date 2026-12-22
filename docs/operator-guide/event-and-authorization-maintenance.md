@@ -91,7 +91,9 @@ The production chart sets `keycloak.accessTokenLifespanSeconds: 300`, projects `
 
 The server invokes recovery-owned `KeycloakAdmin.ValidateRealmSecurity(ctx, expectedSeconds)` with the configured value during production initial reconciliation and readiness. Missing, invalid or excessive realm/per-client values fail readiness. Actual JWT validation separately requires valid `iat`/`exp` with `exp-iat <= 300s`; exact issuer and audience checks remain unchanged. W6 must inspect actual issued server and kubeproxy tokens because configuration inspection alone does not prove issued-token behavior.
 
-The ordinary inari-realm admin client uses the reviewed reduced-role set rather than blanket `realm-admin`. The separate master-realm provisioner retains only `create-realm`; its administrative power over realms it creates is an explicit exception, not a grant to the normal server client.
+The ordinary inari-realm admin client uses the reviewed reduced-role set rather than blanket `realm-admin`. The pinned Keycloak 26.8.1 endpoint matrix showed that granular organization/user/client/group roles cover group administration; `manage-realm` is the minimum additional role only for backup partial-export, not blanket group administration. Forbidden `realm-admin`, impersonation, event-management and authorization-management grants are rejected.
+
+The separate master-realm provisioner retains exactly `create-realm`. The production setup Job revokes Keycloak's default realm-role mappings and read-back fails if any other mapping remains. The recovery matrix proves writes to realms created by that provisioner succeed, while writes to the existing inari realm and master realm fail. Its administrative power over realms it creates is an explicit exception, not a grant to the normal server client. Exact issuer/audience checks and the configured/issued token bound of at most 300 seconds remain unchanged.
 
 ## Readiness and shutdown
 
