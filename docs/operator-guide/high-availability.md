@@ -47,7 +47,7 @@ Outbox replay retention starts at 720 hours (30 days) in development and is expl
 
 ## Required production value boundaries
 
-The following are the **current chart value names** to use when constructing the future validated production profile. They are not a claim that current defaults are secure or that every required validation exists today. Production profile work must fail closed on insecure or invalid HA combinations.
+Use `charts/*/values-production.yaml` as the chart starting point or select `profiles/production` with Kustomize. `profiles/development` preserves the single-replica development installation. Production rendering fails closed on insecure or invalid HA combinations; `scripts/test-production-profiles.sh` supplies positive and negative evidence. The profile is still not live HA evidence.
 
 ### Server and console
 
@@ -58,6 +58,10 @@ The following are the **current chart value names** to use when constructing the
 | `inari-console` | `replicaCount: 2`; `pdb.enabled: true`; `pdb.minAvailable: 1`; production `affinity` and `topologySpreadConstraints` to spread replicas. |
 
 The server chart's `pdb` and `podAntiAffinity` render only when `replicaCount >= 2`. The existing Redis subchart is a development/E2E standalone option, not the required hardened production topology.
+
+Each server pool reserves one outbox LISTEN connection and one combined agentgateway session/command LISTEN connection. Defaults are server 20, kubeproxy 8 and maintenance 4 maximum connections. Require `max_connections >= 20S + 8K + 4J + H`; two servers, one kubeproxy and one maintenance Job need `52 + H`, or 68 with `H=16`. Kubeproxy remains one replica and adds no LISTEN reservation.
+
+Tenant deletion, credential rotation and kubectl access use fresh authorization checks. Production uses shared Redis for ordinary cached authorization and validates a configured realm/client token lifetime of at most 300 seconds; actual issued-token proof remains part of the live evidence run.
 
 ### Platform dependencies
 
