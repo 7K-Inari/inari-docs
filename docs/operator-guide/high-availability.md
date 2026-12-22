@@ -37,6 +37,14 @@ The scoped drill kills/restarts kubeproxy during control-plane load. REST/API an
 | `inari-agent` per tenant cluster | Active-passive `replicas: 2` with leader election | Fail-closed command dispatch and checksum resync remain. N/N−1 mixed-agent rolling evidence is mandatory. |
 | `inari-kubeproxy` | Exactly 1 replica with self-healing | Outside the 99.9% control-plane claim; measure its kubectl interruption separately. |
 
+## PostgreSQL pool and listener budget
+
+The frozen configuration budget is not a capacity claim: each `inari-server` pod has `MaxConns=20`, `MinConns=2`, with one event-dispatcher LISTEN connection and one combined agentgateway session/command LISTEN connection, leaving 18 query/transaction slots. Kubeproxy uses 8/Min1 with no listeners; maintenance and tool processes use 4 with no listeners. All use explicit 30-minute lifetime, 5-minute jitter, 5-minute idle, 30-second health check, and 5-second connect timeout.
+
+For `S` server replicas, `K` kubeproxy replicas, `J` concurrent maintenance Jobs, and `H` PostgreSQL operator/CNPG/backup headroom, require `max_connections >= 20S + 8K + 4J + H`. The selected 2/1/1 topology needs 52+H; H=16 gives floor 68 and the configured 200 passes. Integration validates this formula and must not hide listener reservations. Recovery tests hold both listeners, saturate all 18 query slots, bound the extra acquire timeout, and prove recovery/metrics without terminating peer workloads.
+
+Outbox replay retention starts at 720 hours (30 days) in development and is explicit in production. This is independent of the five-minute RPO. Notification, verification, and operator-owned audit hot/archive policies are separately bounded, and terminal tenant-approval history is pruned only after terminal delivery and the replay horizon.
+
 ## Required production value boundaries
 
 The following are the **current chart value names** to use when constructing the future validated production profile. They are not a claim that current defaults are secure or that every required validation exists today. Production profile work must fail closed on insecure or invalid HA combinations.

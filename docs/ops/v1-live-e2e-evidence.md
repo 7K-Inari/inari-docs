@@ -76,6 +76,8 @@ For the ownership lease SLO, record the exact candidate TTL/renewal/jitter confi
 4. Start the candidate with NATS absent and no nats-box dependency. Verify readiness, outbox/delivery replay, canonical API/UI smoke, agent reconnect/resync and no unintended command effects. RTO ends only when all checks pass, not when the first pod becomes ready.
 5. Record actual RPO/RTO, backup/restore logs, row/tuple counts, timestamps and verification output. A logical fresh-kind DR drill remains useful but does not substitute for the PITR/WAL evidence required by the 5-minute RPO.
 
+The bundle full-recovery entrypoint requires a machine-readable `inari.dr-recovery-input/v1` document through `DR_RECOVERY_EVIDENCE`; numeric environment flags alone cannot pass. It validates that the PITR target is within incident-minus-300 through incident, the recovered sentinel commit is no later than that target, and WAL/archive evidence covers it. `DR_VERIFY_HOOK` receives `<cluster> <evidence-dir> <recovery-evidence>`, is bounded by `DR_VERIFY_TIMEOUT_SECONDS`, and must emit `inari.dr-full-verification/v1` with all five fixed checks passed: `openfgaRebuild`, `permissionMatrix`, `outboxReplay`, `canonicalSmoke`, and `agentReconnect`. The final `inari.dr-evidence/v1` records recovery epochs, RPO/RTO, and fixed pass/fail/not-proven checks, including hook timeout/failure and cleanup failure.
+
 ## Sanitized artifact manifest
 
 Use run IDs `v1-baseline-<utc>-<sha>` and `v1-candidate-<utc>-<sha>`. Each run produces a small sanitized manifest with:
