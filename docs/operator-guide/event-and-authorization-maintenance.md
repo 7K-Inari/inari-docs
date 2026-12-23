@@ -41,7 +41,7 @@ inari-server outbox replay \
   --limit 100
 ```
 
-Selectors may combine repeated `--event-id`, `--org-id`, `--event-type`, inclusive RFC3339 `--after`/`--before`, and comma-separated or repeated handler selection. The limit must be 1–1000. A replay without a selector is rejected unless the operator explicitly supplies `--all`; do not combine `--all` with other selectors.
+Selectors may combine repeated `--event-id`, `--org-id`, `--event-type`, inclusive RFC3339 `--after`/`--before`, and comma-separated or repeated handler selection. The page limit defaults to `INARI_OUTBOX_REPLAY_BATCH` and may not exceed it; that configured batch is 100 by default and has a hard maximum of 1000. The chart exposes the same bound as `outbox.replayBatch`. Its optional `maintenance.replay.limit` override uses the configured batch when null and fails rendering when the override exceeds it. A replay without a selector is rejected unless the operator explicitly supplies `--all`; do not combine `--all` with other selectors.
 
 The command prints a JSON result containing selected, requeued, active-skipped and failed counts. A nonzero exit means the result cannot be trusted as a successful replay. Requeued is not the same as delivered; verify worker lag and handler outcomes afterward.
 
