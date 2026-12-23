@@ -6,7 +6,7 @@
 - Supersedes: [ADR-0014](0014-nats-event-bus-outbox-relay.md) for v1 internal event delivery
 - Source: Inari pre-v1 architecture review (Kandev task `e4ca7633-5c19-4b21-9c79-6801253532ff`)
 
-> **Implementation status:** planned. Current source still contains the NATS relay described below. PostgreSQL workers, deployment removal and recovery evidence are downstream release gates.
+> **Implementation status:** implemented in the v1 candidate. PostgreSQL workers, NATS-free deployment wiring and operator maintenance commands are present; live production, HA and recovery evidence remains a downstream release gate.
 
 ## Context
 
@@ -17,7 +17,7 @@ Every inari-server mutation writes business state, audit state and an outbox row
 - One outbox `last_error` cannot represent independent terminal state for multiple handlers, and no supported operator replay command exists.
 - Every durable consumer receives the broad outbox subject and then acknowledges unrelated event types, multiplying traffic and wakeups.
 
-All 14 durable handler groups are internal to the modular monolith. NATS does not terminate agent streams, absorb per-agent command polling or capability writes, or reduce Keycloak token issuance. The former kubectl frame-bus motivation is also obsolete: kubectl uses a direct h2c stream.
+All 13 durable handler groups are internal to the modular monolith. NATS does not terminate agent streams, absorb per-agent command polling or capability writes, or reduce Keycloak token issuance. The former kubectl frame-bus motivation is also obsolete: kubectl uses a direct h2c stream.
 
 ## Decision
 
@@ -77,4 +77,4 @@ Baseline and candidate runs use identical datasets and load shapes. The candidat
 
 **Revisit a JetStream relay only when** sustained internal lag, database WAL or lock pressure remains after relational optimization; committed independent external consumers justify it; or workers need decoupling across failure domains. The stable PostgreSQL outbox remains the system of record and any future relay is introduced through a separately reviewed transport/deployment ADR, not a domain-handler rewrite.
 
-Current findings, ownership and final verdicts live in the [v1 foundation review](../architecture/v1-foundation-review.md) and [cleanup assessment](../ops/v1-cleanup-assessment.md).
+Current findings, ownership and final verdicts live in the [v1 foundation review](../architecture/v1-foundation-review.md) and [cleanup assessment](../ops/v1-cleanup-assessment.md). Operator replay, retention, readiness and rebuild procedures are in [event and authorization maintenance](../operator-guide/event-and-authorization-maintenance.md).

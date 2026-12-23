@@ -46,6 +46,16 @@ How the first platform cluster and control plane are installed. Inari never requ
 
     [ADR-0019](../adr/0019-pre-v1-clean-baseline.md) permits one coordinated empty-database reset for explicitly recreated development/staging environments. The new baseline must reject an unrecognized or legacy database safely. Never point it at an old database expecting an in-place upgrade, and never drop or recreate an environment automatically. Back up, obtain operator approval and follow the coordinated recreation procedure. Normal expand/contract compatibility resumes immediately after the baseline.
 
+## Development and production profiles
+
+The release bundle separates development from production rather than treating development defaults as HA posture:
+
+- Chart starting points are `charts/inari-platform/values-dev.yaml` and `values-production.yaml`, with corresponding files for `inari-server` and `inari-console`.
+- GitOps profiles are `profiles/development` and `profiles/production`; build them with `kubectl kustomize profiles/<profile>` and apply only the selected profile. The OpenFGA production profile renders two replicas, required anti-affinity and a PDB through the pinned chart's `extraObjects`.
+- Run `scripts/test-production-profiles.sh` offline after changing profiles. It renders both modes and requires every insecure negative fixture to fail for its declared reason.
+
+Production readiness requires PostgreSQL, OpenFGA model compatibility, successful full authorization reconciliation and the configured realm-security check. Liveness is process-only. See [event and authorization maintenance](event-and-authorization-maintenance.md) for replay, retention and rebuild procedures.
+
 ## Platform Vault setup (cluster registration exchange)
 
 Cluster registration (`agentgateway.RegisterCluster`) delivers the per-cluster OIDC client secret via the platform Vault: the control plane writes `<kvMount>/data/inari/clusters/<cluster-id>/oidc-client-secret` and the tenant cluster's ESO projects it in-cluster. If Vault is not configured, registration fails explicitly with `pending_secret_delivery`.
