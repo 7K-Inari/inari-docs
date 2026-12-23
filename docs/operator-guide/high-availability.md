@@ -53,7 +53,7 @@ Use `charts/*/values-production.yaml` as the chart starting point or select `pro
 
 | Chart | Required settings |
 | --- | --- |
-| `inari-server` | `replicaCount: 2`; `probes.readiness.enabled: true`; `probes.liveness.enabled: true`; `pdb.enabled: true`; `pdb.minAvailable: 1`; `podAntiAffinity.enabled: true`; production-appropriate `topologySpreadConstraints`; `cache.backend: redis`; external hardened `redis.url` (or a separately approved production Redis composition). |
+| `inari-server` | `replicaCount: 2`; `probes.readiness.enabled: true`; `probes.liveness.enabled: true`; `pdb.enabled: true`; `pdb.minAvailable: 1`; `podAntiAffinity.enabled: true`; production-appropriate `topologySpreadConstraints`; `cache.backend: redis`; external hardened `redis.urlSecret` referencing a `rediss://` URL (or a separately approved production Redis composition). |
 | `inari-server` kubeproxy block | `kubeproxy.replicaCount: 1`; do not scale it out as part of the control-plane HA profile. |
 | `inari-console` | `replicaCount: 2`; `pdb.enabled: true`; `pdb.minAvailable: 1`; production `affinity` and `topologySpreadConstraints` to spread replicas. |
 

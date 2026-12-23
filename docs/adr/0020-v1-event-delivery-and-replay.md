@@ -6,7 +6,7 @@
 - Supersedes: [ADR-0014](0014-nats-event-bus-outbox-relay.md) for v1 internal event delivery
 - Source: Inari pre-v1 architecture review (Kandev task `e4ca7633-5c19-4b21-9c79-6801253532ff`)
 
-> **Implementation status:** planned. Current source still contains the NATS relay described below. PostgreSQL workers, deployment removal and recovery evidence are downstream release gates.
+> **Implementation status:** implemented in the v1 candidate. PostgreSQL workers, NATS-free deployment wiring and operator maintenance commands are present; live production, HA and recovery evidence remains a downstream release gate.
 
 ## Context
 
