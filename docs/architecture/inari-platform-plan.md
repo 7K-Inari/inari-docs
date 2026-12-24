@@ -283,6 +283,8 @@ Azure/GCP later via the same `CloudAccount` abstraction (different trust mechani
 
 **UI extensions** — Module Federation host[^16^] + manifest-driven remote registry (`remoteEntry.js` served via backend/OCI). A **blueprint/extension-point contract** (Backstage new-frontend style) instead of free-form rendering: typed slots — `NavItemBlueprint`, `CatalogCardBlueprint`, `ClusterTabBlueprint`, `FormWidgetBlueprint`, `PageBlueprint`. Shared React singletons; remotes registered at runtime.
 
+**Declarations are mandatory:** backend manifests declare `spec.contracts.backend` (including `inari.plugin.v1`), while UI registry entries and loaded remote manifests declare matching `spec.contracts.ui`/`contracts.ui` values for `inari.ui.v1` and the supported SDK range. Missing declarations are `contract_required`; malformed, unsupported, or registry/remote-mismatched declarations fail closed without registration or mounted slots. The runtime plugin handshake and supported-set intersection remain independent checks. Tunnel protocol is v2-only after the reviewed pre-v1 reset; the path-scoped Buf deletion exception is removed by W6 before the unmodified gate resumes.
+
 **First-party eats the same dogfood:** the ArgoCD action extension and AWS provider support are built as extensions on the public SDK.
 
 ### 5.9 Data model (core entities)

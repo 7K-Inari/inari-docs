@@ -22,7 +22,12 @@ curl -X POST "$INARI/api/v1/tenants/$ORG/extensions" \
         "name": "inari-ext-argocd",
         "version": "0.1.1",
         "kind": "backend",
-        "endpoint": "http://inari-ext-argocd.extensions.svc:8080"
+        "endpoint": "http://inari-ext-argocd.extensions.svc:8080",
+        "manifest": {
+          "spec": {
+            "contracts": {"backend": ["inari.plugin.v1"]}
+          }
+        }
       }'
 
 # Run the SDK handshake; the extension transitions pending → ready.
@@ -41,6 +46,9 @@ curl -X POST "$INARI/api/v1/tenants/$ORG/extensions/ui" \
   -d '{
         "name": "inari-ext-argocd",
         "version": "0.1.0",
+        "contracts": {
+          "ui": {"hostApi": "inari.ui.v1", "sdk": ">=0.1.8 <2.0.0"}
+        },
         "remoteEntry": "https://github.com/7K-Inari/inari-ext-argocd/releases/download/ui-v0.1.0/remoteEntry.js",
         "slots": [
           {"kind": "cluster-tab", "name": "argocd-health"},
@@ -56,6 +64,7 @@ curl -X POST "$INARI/api/v1/tenants/$ORG/extensions/ui" \
 
 Notes:
 
+- Declarations are mandatory. Backend registration uses `manifest.spec.contracts.backend`; UI registration uses top-level `contracts.ui`. Missing declarations fail with 422 `contract_required`; malformed and unsupported values remain distinct. The console also compares registry and loaded remote UI declarations before exposing slots.
 - Exactly one of `remoteEntry` (external HTTPS URL) or `remoteEntryOci`
   (oras artifact ref carrying a `remoteEntry.js` layer) is set. `checksum`
   optionally pins the asset's sha256 (hex); fetches failing the pin are
