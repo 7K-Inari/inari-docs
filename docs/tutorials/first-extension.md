@@ -4,62 +4,121 @@ Scaffold, build, and install a minimal Inari extension with a backend plugin and
 
 **Prerequisites:** Go, Node.js, and the `inari` CLI; access to a dev control plane (or the bundled mock harness); a platform engineer to install your finished extension. Read [backend extensions](../extension-authors/backend-extensions.md) and [UI extensions](../extension-authors/ui-extensions.md) first, and keep **`inari-ext-argocd`** open as the reference.
 
-## 1. Scaffold
+## 1. Scaffold both halves
 
 ```bash
-inari extension init hello-ext
+mkdir hello-ext
 cd hello-ext
+inari extension init hello-ext --type backend --dir backend
+inari extension init hello-ext --type ui --dir ui
 ```
 
-You get: a Go backend module with the SDK wired, a TS UI remote with Module Federation config, a `plugin.yaml` manifest, and a health endpoint.
+The CLI creates a Go backend skeleton in `backend/hello-ext` and a TypeScript UI skeleton in `ui/hello-ext`. Each directory has its own `extension.yaml`. The generated declarations are required at registration:
 
-## 2. Add a backend endpoint
+```yaml
+# backend/hello-ext/extension.yaml
+spec:
+  contracts:
+    backend: ["inari.plugin.v1"]
+```
 
-Implement a handler in the Go module. The SDK hands you an auth context per call — use it, never raw tokens:
+```yaml
+# ui/hello-ext/extension.yaml
+spec:
+  contracts:
+    ui:
+      hostApi: inari.ui.v1
+      sdk: ">=0.1.8 <2.0.0"
+```
+
+Keep the UI range aligned with the SDK you install. Missing declarations are rejected; there is no legacy acceptance mode.
+
+## 2. Add a backend action
+
+Implement the plugin with `github.com/7K-Inari/inari-plugin-sdk`. The SDK supplies an authenticated identity and tenant on every call — use those values, never raw tokens:
 
 ```go
-func (p *Plugin) HandleHello(ctx context.Context, ac auth.Context, req *pb.HelloRequest) (*pb.HelloResponse, error) {
-    // ac.User, ac.Tenant, ac.Permissions are already authenticated/authorized
-    return &pb.HelloResponse{Message: "hello " + ac.User.Name + " from " + ac.Tenant}, nil
+package main
+
+import (
+  "context"
+  "fmt"
+  "log"
+
+  pluginsdk "github.com/7K-Inari/inari-plugin-sdk"
+)
+
+func main() {
+  p := pluginsdk.New(pluginsdk.Info{Name: "hello-ext", Version: "0.1.0"})
+  if err := p.RegisterAction(pluginsdk.Action{
+    Name: "hello",
+    Handler: func(ctx context.Context, req *pluginsdk.Request) (*pluginsdk.Response, error) {
+      ac, _ := pluginsdk.AuthContextFrom(ctx)
+      return &pluginsdk.Response{
+        Result: []byte(fmt.Sprintf("hello %s from %s", ac.PrincipalID, ac.TenantID)),
+      }, nil
+    },
+  }); err != nil {
+    log.Fatal(err)
+  }
+  if err := p.Serve(context.Background()); err != nil {
+    log.Fatal(err)
+  }
 }
 ```
 
-Declare the endpoint in `plugin.yaml` under `endpoints:` so the proxy exposes it at `/api/extensions/hello-ext/hello`.
+Declare the action and contract in `backend/hello-ext/extension.yaml`:
+
+```yaml
+spec:
+  backend:
+    actions: [hello]
+  contracts:
+    backend: ["inari.plugin.v1"]
+```
+
+Use `pluginsdk.ParseBackendDeclaration` for manifest tests and the SDK testkit for in-process runtime checks. The declaration and runtime handshake are independent checks.
 
 ## 3. Add a UI slot
 
-Register a `CatalogCardBlueprint` in `src/index.ts`:
+Register a `CatalogCardBlueprint` through `createExtension` in `ui/hello-ext/index.tsx`:
 
-```ts
-import {CatalogCardBlueprint} from '@inari/ui-plugin-sdk';
+```tsx
+import { CatalogCardBlueprint, createExtension } from '@7k-inari/ui-plugin-sdk';
 
-export default [
-  CatalogCardBlueprint.make({
-    id: 'hello-ext.card',
-    component: HelloCard, // calls /api/extensions/hello-ext/hello via the SDK fetch helper
-  }),
-];
+export default createExtension({
+  manifest: { name: 'hello-ext', version: '0.1.0', kind: 'ui' },
+  slots: [
+    CatalogCardBlueprint({
+      name: 'hello-card',
+      component: HelloCard, // calls the backend through the SDK helper
+    }),
+  ],
+});
 ```
 
-## 4. Run the dev harness
+`createExtension` derives the emitted slot list and stamps the compiling SDK's `contracts.ui` declaration before validation. The registry's `extension.yaml` must still contain its declaration. The console rejects missing, malformed, mismatched, or unsupported registry/remote declarations without exposing slots.
+
+## 4. Run local checks
+
+Use each module's native toolchain:
 
 ```bash
-inari extension dev
+(cd backend/hello-ext && go test ./...)
+(cd ui/hello-ext && npm install && npm run build)
 ```
 
-The harness serves your `remoteEntry.js`, runs your backend against a mocked control plane, and gives you fixtures for tenant context and catalog items. Iterate until the card renders and the endpoint answers.
+For host/slot development, use the SDK harness and mocked fixtures described in the [UI extension guide](../extension-authors/ui-extensions.md). Test every slot and the backend action before publishing.
 
 ## 5. Package
 
-```bash
-inari extension package   # builds the image + remote bundle, emits checksums into plugin.yaml
-```
-
-Sign the artifact with cosign like every Inari artifact; unsigned plugins are refused at load.
+Build the backend image and UI remote with their module toolchains, publish checksums, and sign the OCI artifacts with cosign. Follow [packaging & governance](../extension-authors/packaging-governance.md) for digest pinning, trust tiers, and signature policy. The released CLI scaffolds extensions; packaging remains the module/release pipeline's responsibility.
 
 ## 6. Install
 
-Hand the OCI reference to a platform engineer (extension installation is platform-governed). They install it from **Extensions → Add remote**, approve it, and scope tenant visibility. Your card now appears on catalog items, and `/api/extensions/hello-ext/hello` answers for users with `extensions, invoke, hello-ext`.
+A platform engineer registers the backend with `manifest.spec.contracts.backend` and the UI descriptor with top-level `contracts.ui`. The console's **Extensions → Add remote** flow submits the declaration from its installed UI SDK. Registration rejects missing or invalid declarations before registry side effects.
+
+After the backend handshake and strict registry/remote compatibility checks succeed, the card appears on catalog items and `/api/extensions/hello-ext/*` answers only for users with `extensions:invoke:hello-ext`. A registry-list failure appears as an error with **Retry**, not as a false empty installation list.
 
 ## Where next
 

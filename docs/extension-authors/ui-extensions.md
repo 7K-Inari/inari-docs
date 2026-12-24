@@ -25,12 +25,25 @@ inari extension init --ui-only my-cards
 
 ```text
 my-cards/
-  src/
-    index.ts          # registers blueprints with the host API
-    CatalogCard.tsx
+  index.tsx           # creates the extension and registers blueprint slots
+  CatalogCard.tsx
   package.json        # module-federation config generated for you
-  plugin.yaml         # extension manifest (name, version, slots used)
+  extension.yaml      # extension manifest, including required contracts.ui
 ```
+
+## Required UI declaration
+
+Every raw manifest and registry entry declares the UI host contract and supported SDK range:
+
+```yaml
+spec:
+  contracts:
+    ui:
+      hostApi: inari.ui.v1
+      sdk: ">=0.1.8 <2.0.0"
+```
+
+Authoring code normally uses `createExtension` from `@7k-inari/ui-plugin-sdk`, which stamps the compiling SDK's declaration before validating the emitted manifest. An explicit contradictory declaration is rejected. The console preflights the registry declaration before fetching the remote, then requires the registry and loaded remote declarations to match and intersect the supported host/SDK ranges. Missing, malformed, mismatched, or unsupported declarations are incompatible and expose no slots; there is no legacy warning-only mount.
 
 ## Dev harness
 
@@ -48,7 +61,7 @@ A UI extension that needs data beyond host APIs pairs with a [backend extension]
 
 ## Runtime registration
 
-Installed extensions are registered at runtime from the extension registry (**Extensions** page in the console). Remotes load lazily; a failing remote is isolated to its slot and does not break the shell.
+Installed extensions are registered at runtime from the extension registry (**Extensions** page in the console). Remotes load lazily; a failing remote is isolated to its slot and does not break the shell. A registry-list failure shows an error with **Retry**, distinct from a successfully empty registry, and incompatible remotes expose no slots.
 
 The control plane serves `remoteEntry.js` itself: operators register your
 extension's `remoteEntry` release URL (or OCI artifact) via

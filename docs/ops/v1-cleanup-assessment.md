@@ -3,7 +3,7 @@
 **Document type:** living assessment ledger
 **Source assessment:** Kandev task `e4ca7633-5c19-4b21-9c79-6801253532ff`
 **Initial ledger:** 2026-12-18
-**Current release state:** implementation planned; live evidence **NOT EXECUTED**
+**Current release state:** W5 contract implementation merged; PR F offline closeout is under review; agent 0.7.2 publication is **BLOCKED**; live evidence **NOT EXECUTED**
 
 This ledger is the finding-level index for the coordinated pre-v1 cleanup. It records target disposition separately from current state so planned work is never presented as completed. Owning children update PR links and verification as their work lands; W6 supplies final live verdicts.
 
@@ -26,14 +26,14 @@ All implementation PRs are pending unless linked by the owning child.
 | --- | --- | --- | --- | --- | --- |
 | F01 | Seventeen duplicate `authorizeOrg` implementations and nine unique-violation helpers in `inari-server/internal/`. | Remove duplication through shared tested helpers. | planned | Server dedupe / W1 | Focused authz/error tests. Audit and tenancy variants remain specialized; approvals fallback preserved. PR pending. |
 | F02 | Duplicate scaffold, singular identity-provider and audit REST surfaces in `internal/scaffold`, `internal/tenancy` and `internal/auditapi`. | Remove compatibility surfaces and use canonical generated contracts. | planned | REST/UI / W4 | Route parity and generated-client tests. Canonical scaffold behavior and specialized audit machine authorization retained. PR pending. |
-| F03 | Optional extension declarations across API, server, both SDKs and console. | Require valid supported declarations. | planned | Contract reset / W5 | Missing declarations fail `contract_required`; malformed/unsupported stay distinct. Runtime handshake and support intersection retained. PR pending. |
-| F04 | Tunnel v1 source/generated/test/docs residue; v2 lacks several v1-only cases. | Remove v1 after porting relevant coverage. | planned | Contract reset / W5 | Generated Go/TS/OpenAPI checks and v2 protocol tests. v2 and repeated-header behavior retained. Narrow reset exception only. PR pending. |
+| F03 | Optional extension declarations across API, server, both SDKs and console. | Require valid supported declarations. | removed / verified offline | Contract reset / W5 | Server A/D [#270](https://github.com/7K-Inari/inari-server/pull/270)/[#272](https://github.com/7K-Inari/inari-server/pull/272), API C [#112](https://github.com/7K-Inari/inari-api/pull/112), SDK B/D [#114](https://github.com/7K-Inari/inari-ui-plugin-sdk/pull/114)/[#62](https://github.com/7K-Inari/inari-plugin-sdk/pull/62), console E/U [#285](https://github.com/7K-Inari/inari-ui/pull/285)/[#286](https://github.com/7K-Inari/inari-ui/pull/286). Missing declarations fail `contract_required`; malformed/unsupported/mismatch stay distinct. Runtime handshake and support intersection retained. Public tags and offline evidence are indexed below. |
+| F04 | Tunnel v1 source/generated/test/docs residue; v2 lacks several v1-only cases. | Remove v1 after porting relevant coverage. | removed / verified offline; gate restoration blocked on W6 | Contract reset / W5 | API C [#112](https://github.com/7K-Inari/inari-api/pull/112) deleted tunnel v1 and ported the six cases plus repeated-header smoke coverage. Generated Go/TS/OpenAPI checks passed at public v0.9.0. The path-scoped Buf exception remains at v0.9.0; W6 must remove it and run the unmodified gate. |
 | F05 | Forty-six legacy migrations, dual Git stores/backfills, retired FGA relation sweep and legacy verification exception. | Fresh current-only baseline and current stores/evidence. | planned | Schema / W2; authz recovery / W3 | Fresh/idempotent/concurrent boot and safe old-schema rejection. Missing runtime eligibility fails closed; desired-vs-actual FGA convergence retained. PR pending. |
 | F06 | Deprecated GitHub installation ID/cache seed and unused `ErrClusterSetNotFound` alias. | Remove deprecated seed and alias. | planned | Schema / W2; server dedupe / W1 | Runtime per-org installation discovery and direct `fleetmanager.ErrNotFound` behavior verified. PR pending. |
 | F07 | Agent `registrationReset` Job, legacy kubectl image and reset-only pod-delete RBAC. | Remove reset path and unnecessary RBAC. | planned | Build hygiene / W1 | Rendered chart has no reset Job or reset-only pod deletion. Tunnel impersonation RBAC stays separate. PR pending. |
-| F08 | UI `Wire*`/inline response drift, stale activity fallback and `config.repo` used for scaffold Git organization. | Use generated OpenAPI types and dedicated field. | planned | REST/UI / W4; contract dependencies / W5 | Adapter/MSW/UI tests and generated drift. Genuine view models and documented activity merge limits retained. PR pending. |
+| F08 | UI `Wire*`/inline response drift, stale activity fallback and `config.repo` used for scaffold Git organization. | Use generated OpenAPI types and dedicated field. | removed / verified offline; narrow mirror gaps owned by W6 | REST/UI / W4; contract dependencies / W5 | Console E [#285](https://github.com/7K-Inari/inari-ui/pull/285) synced released server 4.2.0 with no generated drift and removed the audit shim; semantic U [#286](https://github.com/7K-Inari/inari-ui/pull/286) landed separately. Adapter/MSW/UI tests pass. W6 retains only the documented TemplateSummary/TemplateDetail/ItemView `scope` and RunView `commitIdentity`/`usedFallback`/`fallbackPolicy` forward mirrors until released schemas expose them. Genuine view models and activity merge limits are retained. |
 | F09 | Unused UI federation/autoprefixer dependencies and 21 downgraded React hook findings. | Remove unused dependencies; restore hook rules as errors. | planned | Build hygiene / W1 | Zero-warning lint, typecheck and tests. No unrelated dependency upgrade. PR pending. |
-| F10 | Documentation/build drift, including duplicate server ADR 0010 and stale NATS/tunnel/release/budget text. | Correct current documentation while preserving historical decisions. | in progress | Architecture/docs / W1; build hygiene / W1; integration / W4; contract reset / W5 | This child owns canonical architecture/ops docs, server ADR 0019 rename and kubeproxy addendum. Agent docs belong to build hygiene; live server/chart NATS and tunnel cleanup remain W4/W5. PRs pending. |
+| F10 | Documentation/build drift, including duplicate server ADR 0010 and stale NATS/tunnel/release/budget text. | Correct current documentation while preserving historical decisions. | in progress; agent publication blocked | Architecture/docs / W1; build hygiene / W1; integration / W4; contract reset / W5 | W5 PR F aligns operator/author/tutorial declarations and records the actual merged/released evidence below. ADR-0019 and expand/contract history are preserved. The agent 0.7.2 publication fault is explicitly open, not documented as released. Other-wave rows remain with their owners. |
 | F11 | Unpinned lint/Go selection and irrelevant copied Renovate rules. | Align CI configuration with owning toolchains. | planned | Build hygiene / W1 | CI lint uses the approved pinned version/go.mod; no dependency changes solely for numerical parity. PR pending. |
 
 ## Architecture findings and release gates
@@ -74,14 +74,51 @@ All implementation PRs are pending unless linked by the owning child.
 
 | ID | Retained behavior | State | Owner / wave | Rationale and verification |
 | --- | --- | --- | --- | --- |
-| R01 | N/N−1 agents, supported/recommended ranges and unknown-event drop-and-log. | retained | Contract reset / W5; evidence / W6 | Prevents lockstep fleet upgrades; mixed-version rolling and contract tests remain mandatory. |
-| R02 | Additive Buf breaking checks and `inari.agent.v1`, `inari.plugin.v1`, `inari.ui.v1` names. | retained | Contract reset / W5; evidence / W6 | Only the narrow one-time tunnel-v1 deletion exception is allowed; unmodified gates resume afterward. |
+| R01 | N/N−1 agents, supported/recommended ranges and unknown-event drop-and-log. | retained | Contract reset / W5; evidence / W6 | API C [#112](https://github.com/7K-Inari/inari-api/pull/112) and agent D [#110](https://github.com/7K-Inari/inari-agent/pull/110) preserve the behavior and offline contract tests. Mixed-version rolling and live evidence remain mandatory W6 gates; agent publication is separately blocked below. |
+| R02 | Additive Buf breaking checks and `inari.agent.v1`, `inari.plugin.v1`, `inari.ui.v1` names. | retained; restoration gate pending W6 | Contract reset / W5; evidence / W6 | API C [#112](https://github.com/7K-Inari/inari-api/pull/112)/v0.9.0 contains only the path-scoped `proto/inari/tunnel/v1` deletion exception. W6 removes it and must prove the unmodified breaking/additive gate against the new baseline. |
 | R03 | Security break-glass, cache fail-open, webhook missed-delivery fallback, per-user Git fallback and fail-closed credential behavior. | retained | Authz recovery / W3; integration/recovery / W4; evidence / W6 | Deliberate security/operations behavior; outage and credential tests prove no weakening. |
-| R04 | Generated protobuf deprecation annotations. | retained | Contract reset / W5 | Generator output is not copy/paste application residue; generated drift checks remain. |
-| R05 | CLI 256-combination Hiroba matrix and golden files. | retained | Contract reset / W5 verification | Canonical generated contract fixtures; no hand deduplication or unauthorized golden regeneration. |
+| R04 | Generated protobuf deprecation annotations. | retained | Contract reset / W5 | API C [#112](https://github.com/7K-Inari/inari-api/pull/112) regenerated through the owning tools; annotations are intentional generated output, not application copy/paste residue. No generated hand edits; generated drift checks remain. |
+| R05 | CLI 256-combination Hiroba matrix and golden files. | retained | Contract reset / W5 verification | CLI D [#72](https://github.com/7K-Inari/inari-cli/pull/72) and public v0.5.3 preserve the canonical 256-combination matrix and golden files. Focused/race/build/golden checks pass; no hand deduplication or golden regeneration occurred. |
 | R06 | Nine byte-identical `resolve-edge-version.sh` copies. | retained | Evidence / W6 | ADR-0015 accepts this duplication. Verify identity; centralization needs shared workflow/inari-tests ownership and separate review. |
 | R07 | Both Deploys and Resources console views. | retained | REST/UI / W4 | IA consolidation is a product/design task, not a compatibility deletion. |
 | R08 | Local-development modes and operational auth options, including static Vault auth. | retained | Integration/recovery / W4 | Replacement is not proven. Production validation must not remove supported local development behavior. |
+
+## W5 merged and released evidence
+
+The following PRs are merged and form the actual W5 source history. Merge commits identify source provenance; they are not production deployment evidence.
+
+| PR | Scope | Merge commit |
+| --- | --- | --- |
+| Server A [#270](https://github.com/7K-Inari/inari-server/pull/270) | Strict backend/UI declaration policy before the API reset | `ae448cbfa02863fb234440ac0e2f16a424194c1e` |
+| Server S [#271](https://github.com/7K-Inari/inari-server/pull/271) | Canonical approval/visibility semantic coverage | `9912f4c426b3f8b2cc5a1d4df4e6956a2b9d4da0` |
+| UI SDK B [#114](https://github.com/7K-Inari/inari-ui-plugin-sdk/pull/114) | Strict raw/authoring UI declarations and compatibility evaluation | `1bf9a18d6cabbaf93c5b302233cddeba4d83a1dd` |
+| API C [#112](https://github.com/7K-Inari/inari-api/pull/112) | Mandatory validator, tunnel-v2-only reset and generated OpenAPI/clients | `e6f0ab92b603382f6e88dada9c51fd3592aa77ec` |
+| Server D [#272](https://github.com/7K-Inari/inari-server/pull/272) | Released API v0.9.0 adoption and removal of the temporary YAML adapter | `14c0de3fc2bad645ce1104fdc6dee427b779537b` |
+| Plugin SDK D [#62](https://github.com/7K-Inari/inari-plugin-sdk/pull/62) | Released API v0.9.0 and strict backend declaration parsing | `d8c32fa010ee1655f5c2462b84b9ef10a58910e9` |
+| Agent D [#110](https://github.com/7K-Inari/inari-agent/pull/110) | Released API v0.9.0 with retained agent/tunnel behavior | `707a32d8010f9143e19c3d6c8b6a72d63dfe5cc9` |
+| CLI D [#72](https://github.com/7K-Inari/inari-cli/pull/72) | Released API v0.9.0 with unchanged scaffolds/Hiroba goldens and offline warnings | `a9a5f6d1f6b6bea5daf4eb927e41b03c06dc0888` |
+| Console E [#285](https://github.com/7K-Inari/inari-ui/pull/285) | Released server/SDK pins, strict mount/registration and registry errors | `cd9352de9fc9b60a02041e0bce343cc7b99dd8e9` |
+| Console U [#286](https://github.com/7K-Inari/inari-ui/pull/286) | Semantic approval/visibility consumer migration after PR E | `ec90074455d9204687676f8eb8015ef72fc26d9c` |
+| Plugin metadata [#64](https://github.com/7K-Inari/inari-plugin-sdk/pull/64) | Restore manifest-mode stable 1.2.0 base and one-time recovery cutoff | `009d11ab16f837cc25b6e3eeb6072b0e3a919075` |
+| Plugin cutoff cleanup [#65](https://github.com/7K-Inari/inari-plugin-sdk/pull/65) | Remove the recovery cutoff after stable v1.2.1 publication | `a20394bff21777b0c1dd218d4e7f94ed09a7e98e` |
+
+### Public release and artifact resolution
+
+| Component | Verified public state | Evidence |
+| --- | --- | --- |
+| API | **v0.9.0**, release PR [#113](https://github.com/7K-Inari/inari-api/pull/113), tag `8341862934e458f2061ec0951ecea9678b010533` | Public Go module resolution and checksums passed. |
+| UI plugin SDK | **ui-plugin-sdk-v0.1.12**, tag `88aff0d251aa804ee7f27233d68f2a391b5f1faa` | Public npm `@7k-inari/ui-plugin-sdk@0.1.12` is latest and matches the console lockfile integrity. |
+| Server | **v4.2.0**, release PR [#258](https://github.com/7K-Inari/inari-server/pull/258), tag `b53d7abe6a03a160e6b22d84fa3f5430b2152c78` | `ghcr.io/7k-inari/inari-server-openapi:4.2.0` manifest `sha256:cd1865764fbe34881e5f2de0fa35e1b41940cd4518c5a83821b264f549920537`; pulled `dist/openapi.yaml` SHA-256 `00c62e7c48fc8c2fb13e57a9f46177b8c6bdd3bb20a69813e6af361dae029536`. |
+| CLI | **v0.5.3**, release PR [#71](https://github.com/7K-Inari/inari-cli/pull/71), tag `342010c43a6842c88d47d3c5ce2e36c165493b80` | Public non-prerelease release and archives exist. |
+| Plugin SDK | **v1.2.1**, corrected release PR [#63](https://github.com/7K-Inari/inari-plugin-sdk/pull/63), tag `041d98bd46429d1fe5d2f2769abed6c62f514c8f` | `INARI_API_VERSION=v0.9.0 INARI_PLUGIN_SDK_VERSION=v1.2.1 scripts/verify-public-consumer.sh` passed with `GOWORK=off`, no replace directive and `go test -race`. Metadata #64 and cleanup #65 are indexed above. |
+| Agent | **BLOCKED — v0.7.2 is not published** | Main is `f5ba2e49bec00cb4cc08f554ca63424208ce578b` with release commit/tree `9286d25b5b98ff5b506853d08ec774a32c25d3fc`, matching open #106 head `da731ee0d729ee97bc3b50802507704a0abded59`. No release workflow ran for `f5ba2e` and no `v0.7.2` tag exists. The matching trees do not repair publication. Final W5 completion remains blocked on explicit normal reconciliation. |
+
+### W6 and forward residuals
+
+- W6 owns removal of `proto/inari/tunnel/v1` from the API Buf exception and the unmodified breaking/additive gate against the new baseline. The released v0.9.0 exception is path-scoped; the job was not disabled.
+- Live lease/single-winner behavior, protocol-faithful S1–S5 baseline/candidate results, HA/revocation, kubeproxy disruption and PITR/DR evidence remain **NOT EXECUTED** and release-blocking. W5 offline CI is not production evidence.
+- Released server 4.2.0 still lacks TemplateSummary/TemplateDetail/ItemView `scope` and RunView `commitIdentity`/`usedFallback`/`fallbackPolicy`. The console retains narrow W6-owned forward mirrors and defensive view models; no generated component was invented or hand-edited.
+- N/N−1, unknown-event drop-and-log, generated deprecation annotations, the CLI Hiroba matrix/goldens, and the nine documented edge-resolver copies remain deliberate retained behavior. Centralization or live acceptance requires its stated owner and evidence.
 
 ## Child and wave handoffs
 
@@ -105,4 +142,4 @@ All implementation PRs are pending unless linked by the owning child.
 
 New rows use the next available `F`, `AR` or `R` identifier and include source, disposition, owner, verification and rationale. A finding discovered but not reproduced is labeled blocked or deferred with evidence, never deleted from the ledger.
 
-Final closeout requires the [live E2E evidence](v1-live-e2e-evidence.md), restored unmodified Buf gates, all P0 rows verified, every P1 deferral owned and justified, and an explicit W6 verdict. Current overall verdict: **RELEASE BLOCKED — IMPLEMENTATION PLANNED / LIVE EVIDENCE NOT EXECUTED**.
+Final closeout requires the [live E2E evidence](v1-live-e2e-evidence.md), restored unmodified Buf gates, all P0 rows verified, every P1 deferral owned and justified, and an explicit W6 verdict. Current overall verdict: **RELEASE BLOCKED — AGENT 0.7.2 PUBLICATION NOT RECONCILED / W6 LIVE EVIDENCE NOT EXECUTED**. PR F does not close W5 while that publication blocker remains.

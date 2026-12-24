@@ -33,7 +33,21 @@ Implications:
 inari extension init --backend-only my-actions
 ```
 
-The scaffold gives you a Go module with the SDK wired, a `plugin.yaml` manifest (name, version, protocol version, checksum), and a health endpoint. Implement your handlers, add them to the manifest's endpoint list, and test locally with `inari extension dev`, which runs a mocked control plane.
+The scaffold gives you a Go backend skeleton and an `extension.yaml` manifest. Implement the plugin with `github.com/7K-Inari/inari-plugin-sdk`, register actions, and add their names to `spec.backend.actions`. Follow the module's generated README for local Go checks and a dev control plane.
+
+## Declaring and testing the backend contract
+
+Every backend `extension.yaml` declares its implemented contract:
+
+```yaml
+spec:
+  contracts:
+    backend: ["inari.plugin.v1"]
+```
+
+Registration validates this declaration before identity or registry side effects. A missing declaration fails with 422 `contract_required`; an empty or malformed declaration fails with `contract_malformed`, and an unsupported declaration is `contract_unsupported`. There is no legacy acceptance path. The runtime handshake still verifies the actual `PluginInfo.api_version`; the declaration never selects or downgrades the runtime protocol.
+
+Use `pluginsdk.ParseBackendDeclaration` in manifest tests and `testkit.RequireBackendContract` with the in-process client to verify runtime/declaration agreement independently. Neither helper infers a declaration from runtime state.
 
 ## Reference implementation
 
@@ -41,6 +55,6 @@ The scaffold gives you a Go module with the SDK wired, a `plugin.yaml` manifest 
 
 ## Versioning
 
-- Bump your plugin's semver independently; the manifest pins the **protocol version** you speak.
+- Bump your plugin's semver independently; `spec.contracts.backend` declares the contract versions you support.
 - The control plane refuses plugins whose protocol version it does not support — test upgrades against the dev harness before publishing.
 - Distribute as a container image; checksums are verified at load time (see [packaging & governance](packaging-governance.md)).
