@@ -5,7 +5,7 @@
 ## 1. Verdict matrix
 
 | Item | Result |
-|---|---|
+| --- | --- |
 | Ordinary candidate release smoke | **PASS** — run `51898481900`, bundle head `330d9f15e4c167961fcb9fb7f3c507df011fd78d`, candidate `sha256:4637ddc627ea0f3c9d94fb1fe989b64f0d69947051eb6a3d4da2a227ed03dd6d`, Argo `e2e-stack-fqvfl` / UID `185b9eed-1d5e-48f6-b8cf-2c814380e46c` |
 | Real 15-minute released-agent shape | **CAPTURED** — run `e2e-v1-reference-20261226t0956-load-521258c`; internal shape SHA-256 `494725322fcffa8ed93cf9ed0aa2738143229ee34b0a4ea62b7284b3f9b20e9c`; preserved file SHA-256 `02632103f7a01d9948cc71bbe10ce1567df52a8729321ae060cc6b643f8dc3a6` |
 | Reference warm-up | **FAIL** — `e2e-v1-reference-20261226t1430-load-521258c` completed **17/100** resyncs and left **83 pending** at the unchanged 120-second gate |
@@ -30,7 +30,7 @@ The coordinator confirmed that reference scenarios may fail only when a complete
 Every attempt remains a failure unless explicitly marked otherwise. No failed result was rewritten.
 
 | Run / attempt | Outcome |
-|---|---|
+| --- | --- |
 | `0556` | Aborted before mutation: original janitor was disabled. |
 | `0558`, `0602` | Registration used REST-only host; pending clusters deleted with tokens burned. |
 | `0619` | Registration and Connect returned 200; observer failed before shape capture on pull credentials. |
