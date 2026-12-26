@@ -208,7 +208,7 @@ Create only the approved synthetic canary organizations in the fresh candidate. 
 
 Use the default-library and `IAM-SEED-*`, `IAM-ORG-*`, `IAM-PEP-*`, and `IAM-K8S-REG-*` scenario definitions in the canonical matrix. Record actual results by scenario ID in the change evidence. The offline Go fixture test is not a substitute for these live checks.
 
-Pending rows in the matrix must remain visibly unresolved. The verification-suite admission contract still requires model review, and newly approved audit, tenancy, notification, secret-store, feature-flag, and addon actions retain their W2 default-policy assignments. Do not invent a verification action, default Policy name, or default-persona grant to make a fresh-seed checklist appear complete.
+Pending rows in the matrix must remain visibly unresolved. The W1 registry inventory is complete, including organization-scoped verification actions, but all expanded-domain default-policy assignments still require W2 proposals and parent acceptance. Do not invent a default Policy name or default-persona grant to make a fresh-seed checklist appear complete.
 
 ## 11. Empty-store rebuild and exact verification
 
