@@ -45,9 +45,11 @@ Copy this table into the approved change record and complete every field before 
 | Kubernetes context | Exact context; never the implicit current context |
 | Kubernetes namespace | Exact namespace; never a wildcard |
 | PostgreSQL provider/topology | Exact provider, cluster, database, and connection Secret names |
+| Replacement PostgreSQL target | Exact approved provider, cluster, database, and connection Secret names; record created identifiers before cutover |
 | OpenFGA API endpoint | Exact endpoint for the approved environment |
 | Existing OpenFGA store/model IDs | Exact IDs, verified by read-only lookup |
-| Replacement OpenFGA store ID | Empty until the new empty store is created and recorded |
+| Replacement OpenFGA store name/ID | Exact approved new store name; ID empty until the new empty store is created and recorded |
+| Empty-store verification OpenFGA store name/ID | Exact approved separate verification-store name; ID empty until that empty store is created and recorded |
 | Keycloak realm/database | Exact realm and recovery references |
 | Server/kubeproxy/worker writers | Exact Deployment/Job names and current replica counts |
 | Reconciliation inputs | Exact ArgoCD/Application or other writer-suspension targets |
@@ -57,7 +59,7 @@ Copy this table into the approved change record and complete every field before 
 | Backup references | Readable PostgreSQL, Keycloak, and OpenFGA backup evidence |
 | Maintenance window | Start/end and owner |
 | Operator / independent approver | Two distinct authorized identities |
-| Desired final topology | Exact replicas, writers, reconcilers, and cleanup expectations |
+| Desired final topology | Exact replicas, writers, reconcilers, selected runtime store, and cleanup expectations |
 
 The committed documentation must not contain real environment identifiers or credentials. Synthetic documentation examples use only the prefix `doc-example-` and are never valid approval evidence.
 
@@ -136,8 +138,10 @@ I AUTHORIZE PRE-SAAS RECREATION
 environment=<EXACT_ENVIRONMENT>
 context=<EXACT_CONTEXT>
 namespace=<EXACT_NAMESPACE>
-postgres=<EXACT_PROVIDER_CLUSTER_DATABASE>
+postgres=<EXACT_EXISTING_PROVIDER_CLUSTER_DATABASE>
 openfga_store=<EXACT_EXISTING_STORE_ID>
+replacement_postgres=<EXACT_APPROVED_REPLACEMENT_PROVIDER_CLUSTER_DATABASE>
+replacement_openfga_store_name=<EXACT_APPROVED_REPLACEMENT_STORE_NAME>
 change=<EXACT_CHANGE_ID>
 data_migration=NONE
 data_backfill=NONE
@@ -152,12 +156,13 @@ Prefer **replacement empty targets followed by verification** where the environm
 1. Create a new empty PostgreSQL target using the environment's reviewed provider/chart procedure and the exact replacement names from the change record.
    - Do not initialize it from a backup, snapshot, dump, WAL stream, or legacy schema.
    - Do not run a SQL/data migration, tenant backfill, or role/resource-grant conversion.
-2. Create a new empty OpenFGA store using the approved endpoint and record its exact store ID.
+2. Create the separately named empty replacement OpenFGA store using the approved endpoint and record its exact store ID.
    - Do not import an old store, model, or relationship backup into the v1 candidate.
    - The new canonical model must come only from the reviewed target release.
-3. Point only the intended candidate's explicit Secret/configuration references at the empty targets. Verify that no other environment or writer shares those references.
-4. If an in-place recreation is unavoidable, use a separately reviewed provider-specific procedure bound to the Gate B inventory. Never issue an unscoped `DROP`, delete a database by a computed name, or reuse a command from another environment.
-5. Before starting candidate writers, prove that the replacement PostgreSQL database is empty and the replacement OpenFGA store contains no relationship tuples or preexisting model selected for the candidate.
+3. Before cutover, have the independent approver compare the created replacement PostgreSQL and OpenFGA identities with Gate B and the inventory. Prove both targets empty and verify that no other environment or writer shares their references.
+4. Point only the intended candidate's explicit Secret/configuration references at those verified empty targets.
+5. If an in-place recreation is unavoidable, use a separately reviewed provider-specific procedure bound to the Gate B inventory. Never issue an unscoped `DROP`, delete a database by a computed name, or reuse a command from another environment.
+6. Immediately before starting candidate writers, recheck that the selected replacement PostgreSQL database is empty and the selected replacement OpenFGA store contains no relationship tuples or preexisting model selected for the candidate.
 
 Old backups are not input to any step above.
 
@@ -212,11 +217,12 @@ Pending rows in the matrix must remain visibly unresolved. The W1 registry inven
 
 ## 11. Empty-store rebuild and exact verification
 
-This step proves the new projection can be reconstructed from current fresh PostgreSQL/Keycloak desired state. It is a verification of the newly recreated candidate, not a method to recover deleted legacy data.
+This step proves the new projection can be reconstructed from current fresh PostgreSQL/Keycloak desired state. It is a verification of the newly recreated candidate, not a method to recover deleted legacy data. Fresh startup and canary seeding have already populated the replacement store, so **never clear or delete that store to make this precondition true**. Use the separate empty verification store named in the approved inventory.
 
-1. Confirm the required PostgreSQL/Keycloak/OpenFGA backups and writer-shutdown evidence again.
-2. Prove the selected verification OpenFGA store is empty and is the exact replacement store recorded for this check.
-3. Run the uniquely named reviewed maintenance Job from the same pinned server image with:
+1. Confirm the required PostgreSQL/Keycloak/OpenFGA backups again. Repeat the exact candidate writer/reconciler shutdown and zero-writer proof from §6 because startup and canary seeding required writers. The independent approver records authorization for the verification-store cutover.
+2. Create the separately named empty verification OpenFGA store on the approved endpoint and record its exact ID in the inventory. Creating this additional empty store is non-destructive; deleting any retained store still requires a fresh Gate B.
+3. Prove that the selected verification store is empty and matches the exact verification-store name/ID just recorded. Do not select the populated replacement store, another organization's store, or a shared non-target store.
+4. Point only the uniquely named reviewed maintenance Job's explicit PostgreSQL, Keycloak, and OpenFGA configuration at the canary desired state and that empty verification store. Run the Job from the same pinned server image with:
 
    ```text
    maintenance.operation=authz-rebuild
@@ -224,39 +230,40 @@ This step proves the new projection can be reconstructed from current fresh Post
    maintenance.confirmWritersStopped=true
    ```
 
-4. Require a zero exit and `Verified=true`. Any PostgreSQL, Keycloak, canonical model, source, selector, publication, membership, or relationship mismatch fails the run.
-5. Run the read-only exact comparison:
+5. Require a zero exit and `Verified=true`. Any PostgreSQL, Keycloak, canonical model, source, selector, publication, membership, or relationship mismatch fails the run.
+6. Run the read-only exact comparison with the same explicit target configuration, without inherited shell defaults:
 
    ```sh
    inari-server authz verify
    ```
 
-6. Verify all current documents, immutable active versions, pure organization/team memberships, identity allow/deny relations, organization/cluster publication edges, selector/publication revisions, and cluster-access inputs. Historical outbox deltas alone are not a rebuild.
-7. Record desired/applied revisions, model digest, relation counts by managed class, verification output, and reconciliation age.
+7. Verify all current documents, immutable active versions, pure organization/team memberships, identity allow/deny relations, organization/cluster publication edges, selector/publication revisions, and cluster-access inputs. Historical outbox deltas alone are not a rebuild.
+8. Record the verification-store ID, desired/applied revisions, model digest, relation counts by managed class, verification output, and reconciliation age.
 
-The maintenance Job must start no REST, agent, outbox, or retention runtime. Do not point it at a shared non-target store.
+The maintenance Job must start no REST, agent, outbox, or retention runtime. Candidate writers remain stopped throughout the rebuild and exact comparison.
 
 ## 12. Per-organization rebuild verification
 
-1. Seed at least two synthetic organizations with distinct users, teams, direct-user/team RoleBindings, denies, dynamic selectors, publication paths, and reviewed cluster-access inputs.
+1. Use the at least two synthetic canary organizations already seeded in §10, with distinct users, teams, direct-user/team RoleBindings, denies, dynamic selectors, publication paths, and reviewed cluster-access inputs. Do not seed new data while writers are stopped.
 2. Capture org-b's desired and actual hashes, relation counts, publication paths, cache generation, and canonical matrix results.
-3. Rebuild **only org-a** using the same compiler, org projection lock, and revision fencing as incremental projection.
+3. With candidate writers still stopped, rebuild **only org-a** in the exact verification store using the same compiler, org projection lock, and revision fencing as incremental projection.
 4. Require exact org-a verification and byte/equivalence evidence that org-b is unchanged.
-5. Repeat after a stale revision, duplicate outbox delivery, discovery change, and publication retraction. A stale worker must not resurrect org-a access or flush org-b authorization cache entries.
-6. Run the mapped authorization/publication scenarios, including `IAM-REBUILD-001` through `IAM-REBUILD-004`, `IAM-PROJ-*`, `IAM-CACHE-*`, and the exact-cluster/multiple-publication-path cases.
+5. Repeat after a stale revision, duplicate outbox delivery, discovery change, and publication retraction. A stale worker must not resurrect org-a access or flush org-b authorization cache entries. Every rebuild iteration requires a fresh zero-writer proof.
+6. Run the mapped authorization/publication scenarios, including `IAM-REBUILD-001` through `IAM-REBUILD-004`, `IAM-PROJ-*`, `IAM-CACHE-*`, and the exact-cluster/multiple-publication-path cases, against the exact verified candidate. If the reviewed scenario runner requires REST writers, start only the recorded candidate verification replicas after the rebuild, run the scenarios, and stop them again before any subsequent rebuild iteration.
 
-No reset of org-b, a second store, or the whole environment is permitted as a shortcut for per-org proof.
+No reset of org-b or the whole environment is permitted as a shortcut for per-org proof. The separate empty verification store required by §11 is not a substitute for preserving org-b during this check.
 
 ## 13. Restore service and close the change
 
 After every required verification passes:
 
-1. Restore only the recorded candidate replicas, admissions, writers, and reconcilers.
-2. Verify composite readiness, fresh sensitive checks, ordinary cached checks, outbox idempotence, agent reconnection/resync, and no unintended grants/resources.
-3. Verify backup/WAL archiving resumes against the new target and produce a readable verification backup.
-4. Confirm the old targets are not referenced by any candidate configuration or writer.
-5. Record the final topology, target IDs, model/schema digest, before/after counts, matrix results, failures/retries, audit references, and cleanup status.
-6. Keep or dispose of old targets only as stated in the approved change. Final deletion requires a fresh Gate B naming those exact old targets.
+1. Point only the intended candidate's runtime configuration at the exact verified verification store from §11. The independent approver compares that store name/ID with the inventory and confirms no other environment or writer shares it. Do not resume writers against the populated replacement store that has not passed empty-store rebuild verification.
+2. Restore only the recorded candidate replicas, admissions, writers, and reconcilers.
+3. Verify composite readiness, fresh sensitive checks, ordinary cached checks, outbox idempotence, agent reconnection/resync, and no unintended grants/resources.
+4. Verify backup/WAL archiving resumes against the new target and produce a readable verification backup.
+5. Confirm the retired and non-selected targets, including the original targets and unselected replacement store, are not referenced by any candidate configuration or writer.
+6. Record the final topology, selected runtime store ID, target IDs, model/schema digest, before/after counts, matrix results, failures/retries, audit references, and cleanup status.
+7. Keep or dispose of retired and non-selected targets only as stated in the approved change. Final deletion requires a fresh Gate B naming those exact targets.
 
 A green first Pod, a successful migration log, or an empty backlog does not close the change.
 
@@ -278,10 +285,10 @@ A defect in the fresh v1 candidate is fixed by rolling forward compatible code o
 
 Attach sanitized evidence for:
 
-- [ ] Change ID, environment class, exact target identities, operator, independent approver, and both destructive confirmations.
+- [ ] Change ID, environment class, exact target identities, operator, independent approver, Gate A approval, and every required Gate B confirmation.
 - [ ] Source/target release, image, schema, and canonical model digests.
 - [ ] Backup readability, writer shutdown, reconciliation suspension, and final restoration.
-- [ ] Fresh-schema/default-seed results and every explicit registry-pending limitation.
+- [ ] Fresh-schema/default-seed results and every explicit default-policy-pending limitation.
 - [ ] Empty-store and per-org rebuild outputs, desired/applied revisions, relation counts, and matrix scenario results.
 - [ ] Audit events for IAM/publication/lifecycle/cluster-access changes and any approvals.
 - [ ] Failures, retries, abort point, rollback-of-change decision, final cleanup, and backup resumption.
@@ -290,11 +297,11 @@ Do not upload raw failure logs or secret-bearing output. Failed required checks 
 
 ## 16. Documentation tabletop review — performed without infrastructure execution
 
-**Review date:** 2026-12-26  
-**Reviewer:** implementation agent, documentation logic only  
-**Synthetic inventory:** `doc-example-pre-saas`, `doc-example-context`, `doc-example-namespace`, `doc-example-postgres`, and `doc-example-openfga-store`  
-**Independent operator authorization:** **NOT PERFORMED**  
-**Live reset/recovery:** **NOT EXECUTED**
+- **Review date:** 2026-12-26
+- **Reviewer:** implementation agent, with documentation-logic review follow-up
+- **Synthetic inventory:** `doc-example-pre-saas`, `doc-example-context`, `doc-example-namespace`, `doc-example-postgres`, and `doc-example-openfga-store`
+- **Independent operator authorization:** **NOT PERFORMED**
+- **Live reset/recovery:** **NOT EXECUTED**
 
 The review walked the runbook in order and checked only whether the documented decision logic reaches the required safe outcome.
 
@@ -304,9 +311,11 @@ The review walked the runbook in order and checked only whether the documented d
 | Missing Gate A/B or mismatched typed values | PASS — document review | No recreation/deletion is authorized; empty/default/wildcard confirmations are invalid |
 | Missing or unreadable backup | PASS — document review | Gate A fails; backup cannot be replaced by the no-backfill decision |
 | Writer or reconciler remains active | PASS — document review | Recreation stops until all admission, server, worker, Job, and reconciliation writers are proven stopped |
+| Writers were restarted for startup or canary seeding | PASS — document review | Repeat exact writer shutdown and independent verification-cutover approval before any rebuild |
 | Fresh schema contains a legacy table/column | PASS — document review | Fresh-schema verification fails and the change cannot close |
 | Default library or grant proposal seed is incomplete | PASS — document review | Default Policies/Roles/RoleBindings/ResourcePolicies/proposals are checked; active grants before confirmation fail |
 | Empty store contains unexpected state | PASS — document review | The selected store is rejected; old tuples cannot be imported as a shortcut |
+| Replacement store is no longer empty after canary seeding | PASS — document review | Create and verify the separately approved empty verification store; never clear the populated replacement store as a shortcut |
 | Per-org rebuild changes org-b | PASS — document review | Org-b equivalence failure blocks completion; a full reset is not an accepted workaround |
 | Abort before Gate B | PASS — document review | Original data remains untouched and only recorded services are resumed |
 | Failure after deletion | PASS — document review | No v1 data rollback/backfill is claimed; historical restoration requires a separate isolated approved change |

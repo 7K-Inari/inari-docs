@@ -7,7 +7,7 @@
 - Extends: [ADR-0019](0019-pre-v1-clean-baseline.md) for the bounded pre-SaaS clean baseline
 - Supersedes: [ADR-0021](0021-authorization-projection-and-recovery.md) only where that record names legacy role/resource-target projection inputs or Go `ModelV1` as canonical
 
-> **Implementation status:** planned. This ADR records approved architecture decisions; it does not claim that the engine, schema, migration, or recovery evidence has shipped. It does not authorize an environment reset. The canonical matrix has explicitly named registry-confirmation-pending items, and no live acceptance evidence is implied by this decision.
+> **Implementation status:** planned. This ADR records approved architecture decisions; it does not claim that the engine, schema, migration, or recovery evidence has shipped. It does not authorize an environment reset. The W1 registry inventory is complete, but the canonical matrix has explicitly named W2 default-policy mappings awaiting parent acceptance; no live acceptance evidence is implied by this decision.
 
 ## Context
 
@@ -55,7 +55,7 @@ Every Policy, Role, RoleBinding, ResourcePolicy, immutable version, reference, b
 
 ### Static action/resource registry and canonical model
 
-A reviewed server-owned registry defines stable action IDs, logical resource kinds, canonical OpenFGA object types, parent rules, selector capabilities, sensitive/fresh-check metadata, and high-risk approval metadata. The initial reviewed contract is the model child's “Initial W1 action/resource catalog”.
+A reviewed server-owned registry defines stable action IDs, logical resource kinds, canonical OpenFGA object types, parent rules, selector capabilities, sensitive/fresh-check metadata, and high-risk approval metadata. The W1 inventory comprises the model child's “Initial W1 action/resource catalog” plus recorded parent adjudications; matrix action source references distinguish those origins.
 
 The registry generates one deterministic, content-pinned canonical OpenFGA model. For each applicable identity action, the model contains direct/inherited allows, direct/inherited denies, and an effective allow-minus-deny relation. Organization → cluster → resource-instance carrier relations are structural and are not independent PEP actions.
 

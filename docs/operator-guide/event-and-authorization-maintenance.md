@@ -85,7 +85,7 @@ A rebuild requires both a readable backup and verified writer shutdown:
 
 The Job uses the same pinned server image, external database/Keycloak/Redis secret references, restricted non-root security context, and no mounted service-account token. It starts no REST, agent, worker, or retention runtime.
 
-Projection verification alone is not the complete live allow/deny/publication matrix. Run the canonical scenarios in `7K-Inari-inari-tests/scripts/e2e/stack/suite/testdata/iam/` after an empty-store rebuild and per-org rebuild, and prove agent reconnection and full RPO/RTO. Pending registry mappings remain blockers, not skipped scenarios. The [pre-SaaS recreation runbook](recreate-pre-saas-iam.md) is a separate intentionally destructive procedure and is never an ordinary recovery shortcut.
+Projection verification alone is not the complete live allow/deny/publication matrix. Run the canonical scenarios in `7K-Inari-inari-tests/scripts/e2e/stack/suite/testdata/iam/` after an empty-store rebuild and per-org rebuild, and prove agent reconnection and full RPO/RTO. Pending W2 default-policy mappings remain blockers, not skipped scenarios. The [pre-SaaS recreation runbook](recreate-pre-saas-iam.md) is a separate intentionally destructive procedure and is never an ordinary recovery shortcut.
 
 ## Post-GA authorization-model rollout
 
