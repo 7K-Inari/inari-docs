@@ -16,7 +16,7 @@ How a developer's `kubectl` request is authenticated and authorized end to end, 
 
 | Plane | Input and decision | What it does not imply |
 | --- | --- | --- |
-| Inari control plane | Fresh OpenFGA check of `clusters.clusters.kubectl` on the exact target cluster, using the authenticated user and that organization's active RoleBinding → Role → Policy composition | Does not create a native ClusterRoleBinding or prove permission for a particular Kubernetes API verb/resource |
+| Inari control plane | Fresh OpenFGA check of `clusters.kubectl` on the exact target cluster, using the authenticated user and that organization's active RoleBinding → Role → Policy composition | Does not create a native ClusterRoleBinding or prove permission for a particular Kubernetes API verb/resource |
 | Kubernetes data plane | Confirmed ClusterAccessGrant assigning an exact team an admin/operator/editor/viewer access profile on an exact cluster, materialized as native RBAC for the Keycloak group claim | Does not bypass the kubeproxy control-plane check or grant Inari resource-deployment permission |
 | Inari resource deployment | Independently checked `resource_instances.create/update/rollback/delete` on the applicable target plus publication and domain safety controls where required | Is not a native Kubernetes CRD permission and never creates a per-CRD IAM action |
 
@@ -24,7 +24,7 @@ A fresh control-plane allow with no confirmed native grant can open only the con
 
 ## Hub-side control-plane authorization
 
-- The reviewed server action/resource registry owns `clusters.clusters.kubectl` and its sensitive/fresh-check metadata. The static content-pinned OpenFGA model derives the canonical effective allow-minus-deny relation for the exact cluster through the organization/cluster parent chain.
+- The reviewed server action/resource registry owns `clusters.kubectl` and its sensitive/fresh-check metadata. The static content-pinned OpenFGA model derives the canonical effective allow-minus-deny relation for the exact cluster through the organization/cluster parent chain.
 - The kubeproxy PEP uses the typed organization + user + action + exact cluster contract and performs a **fresh direct OpenFGA check on every proxied request**. It does not accept a raw object string, organization-wide wildcard resource, or client-supplied relation.
 - Default `admin` and `operator` Roles include the `cluster-kubectl` Policy through their independent per-org RoleBindings; default `editor` and `viewer` Roles do not. Direct users receive access only through an active same-org RoleBinding to a Role whose active Policy version allows the action on that exact cluster or an approved whole-type selection.
 - Explicit deny wins over direct and inherited allows. Team deletion/member removal and direct-user binding deactivation retract identity access through the org-fenced projection; fresh checks do not wait for a cache TTL.
@@ -43,7 +43,7 @@ Cluster registration produces a **reviewable default grant proposal** pre-filled
 
 These are proposals only:
 
-1. The registering user may hold `clusters.clusters.register` on the organization without holding cluster-access administration.
+1. The registering user may hold `clusters.register` on the organization without holding cluster-access administration.
 2. An authorized cluster-access-admin must use the exact-cluster review action, inspect the team/profile effects, and make any intended adjustments.
 3. `clusters.access_grants.confirm` activates only the reviewed grants. Before confirmation, no ClusterAccessGrant is active and no binding is materialized.
 4. `clusters.access_grants.manage` handles subsequent reviewed changes. Confirmation/management use fresh checks and audit; high-privilege changes use the optional per-organization four-eyes approval flow when enabled.

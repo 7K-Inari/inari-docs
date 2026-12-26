@@ -122,10 +122,10 @@ Direct Kubernetes access does not use per-CRD IAM verbs. Reviewed broad native p
 
 Control-plane and Kubernetes data-plane authorization are separate:
 
-1. Fresh `clusters.clusters.kubectl` on an exact cluster controls the kubeproxy request.
+1. Fresh `clusters.kubectl` on an exact cluster controls the kubeproxy request.
 2. A confirmed ClusterAccessGrant assigns a team an `admin`, `operator`, `editor`, or `viewer` native access profile on an exact cluster.
 
-ClusterAccessGrants are not generic Policy statements. Cluster registration pre-fills proposals for the four default teams/profiles, but no grant or Kubernetes binding becomes active before an authorized `cluster-access-admin` reviews, adjusts, and confirms it. A user with only `clusters.clusters.register` cannot confirm the proposal. Confirmations and high-privilege adjustments are audited and use optional high-risk approval when enabled.
+ClusterAccessGrants are not generic Policy statements. Cluster registration pre-fills proposals for the four default teams/profiles, but no grant or Kubernetes binding becomes active before an authorized `cluster-access-admin` reviews, adjusts, and confirms it. A user with only `clusters.register` cannot confirm the proposal. Confirmations and high-privilege adjustments are audited and use optional high-risk approval when enabled.
 
 A control-plane kubectl allow does not create native Kubernetes RBAC, and a native grant does not bypass the fresh control-plane check. Control-plane resource deployment permission and native permission to call a CRD API are independently verified. The end-to-end identity and kill-switch behavior remains in the [cluster access model](../architecture/cluster-access-model.md).
 
@@ -208,7 +208,7 @@ Git-managed bundles, arbitrary conditions, and fine-grained Kubernetes policy do
 - OpenFGA readiness and recovery depend on complete current-state projection rather than historical deltas alone.
 - Clean-slate recreation deliberately destroys pre-SaaS data. A backup can restore a retired historical environment under separate approval, but it cannot be imported or backfilled into v1.
 - After GA, model changes require mixed-version evidence and disciplined writer/consumer sequencing; destructive contraction is a separate maintenance review.
-- The canonical matrix currently records unresolved audit, tenancy, notification, secret-store, and other current-to-canonical mappings. Those must be resolved through the reviewed registry rather than by adding unreviewed action names.
+- The canonical matrix currently records unresolved audit, tenancy, notification, secret-store, and other current-to-canonical mappings. Those must be resolved through the reviewed registry rather than by adding unreviewed action names. The future W2 clean-schema/default-library child owns the policy-pack and tenant-zone default-policy mapping proposals under the one-resource-family rule; parent acceptance remains required before canonical completion.
 
 ### Required verification and retained recovery controls
 
