@@ -6,12 +6,16 @@ The selected production recovery objectives are **RPO ≤ 5 minutes** and **RTO 
 
     The required coordinated PITR/WAL and empty-OpenFGA recovery run is **NOT EXECUTED**. A logical fresh-kind drill is useful but does not prove the 5-minute RPO or the selected production claim.
 
+!!! warning "DR is not clean-slate recreation"
+
+    This runbook restores current desired state into an isolated target without destroying the source environment. The [pre-SaaS recreation runbook](recreate-pre-saas-iam.md) is a separate, explicitly authorized destructive procedure with no migration/backfill path. Never use environment recreation to shorten a DR drill, and never restore legacy IAM rows or tuples into the resource-oriented v1 schema/store.
+
 ## What must be backed up
 
 | Component | Required contents and method |
 | --- | --- |
 | PostgreSQL | Base backup plus continuous WAL archiving for PITR, with scheduled logical backups as a supplement. Includes tenants, clusters, catalog, inventory, audit, outbox and per-handler delivery state. Verify backup readability and monitor failures. |
-| OpenFGA | Authorization model and relationship tuples. **Backup is mandatory until an empty-store rebuild passes the complete permission matrix.** The rebuild remains part of DR verification afterward. |
+| OpenFGA | Authorization model and relationship tuples. **Backup is mandatory until an empty-store rebuild passes the complete permission/publication matrix.** The rebuild remains part of DR verification afterward. |
 | Keycloak | `inari` realm configuration and its database, including runtime-managed Organizations, groups, IdP brokering and per-cluster clients. Realm export supplements, but does not replace, required database/runtime-state recovery. Rotatable secrets are handled through the credential recovery procedure. |
 | Redis | No durable authorization state; restore the production service/configuration and let cache entries rebuild. Direct OpenFGA/PostgreSQL fail-open behavior applies during cache outage. |
 | NATS / nats-box | Not v1 candidate dependencies. Backup and restore must succeed with both absent; no JetStream backup is part of the candidate procedure. |
@@ -30,7 +34,7 @@ The full fault configuration, run IDs and sanitized artifacts are defined in the
 2. **Stand up an isolated target.** Use the same stable hostnames/OIDC issuer required by the candidate and a production-equivalent dependency profile. Do not start candidate writers against the source state.
 3. **Restore PostgreSQL with PITR/WAL.** Choose a target no earlier than incident-minus-5-minutes. Verify the sentinel, tenants, audit, outbox and delivery state. Confirm the candidate does not require a legacy schema or automatic destructive reset.
 4. **Restore Keycloak.** Restore its database and realm configuration, preserving runtime-managed Organizations, groups and per-cluster clients. Verify the stable issuer and required administrative/client authentication.
-5. **Recover OpenFGA.** Restore the mandatory model/tuple backup and also prove the required rebuild path into an **empty** store from current PostgreSQL/Keycloak state. Run the complete allow/deny matrix: empty organizations, deleted teams, every parent edge, platform admins and resource-target grants.
+5. **Recover OpenFGA.** Restore the mandatory model/tuple backup and also prove the required rebuild path into an **empty** store from current PostgreSQL/Keycloak/domain state. Run the canonical permission/publication matrix: active and empty organizations, pure memberships, direct-user/team composition, default and explicit denies, every structural/publication parent edge, platform AND organization publication, exact-cluster paths, selector revisions, and confirmed cluster-access inputs. Deleting/deleted organizations and deactivated direct-user bindings remain retracted. Registry-confirmation-pending rows remain explicit blockers rather than skipped checks.
 6. **Start the candidate without NATS or nats-box.** Restore production shared Redis invalidation and required secrets. Readiness must wait for PostgreSQL, OpenFGA model compatibility and successful critical reconciliation.
 7. **Replay and reconnect.** Verify outbox/delivery replay without false completion or visible duplicate effects, canonical API/UI smoke and agent reconnection/checksum resync. Confirm no unintended command effects.
 8. **Complete verification and stop the RTO clock.** Record actual RPO/RTO only after the entire checklist passes.
@@ -45,7 +49,7 @@ A logical `make dr-drill` run ends with `LOGICAL RESTORE PASSED — RPO/RTO NOT 
 
 - [ ] Expected DR sentinel and pre-incident tenant/audit/outbox state are present within RPO.
 - [ ] OIDC login and stable issuer work; Organizations, groups and per-cluster clients are preserved.
-- [ ] Empty-store OpenFGA rebuild passes the complete allow/deny matrix, including empty orgs and deleted teams.
+- [ ] Empty-store OpenFGA rebuild passes the canonical allow/deny/publication matrix, including active/empty orgs, deactivated/deleted references, all IAM document kinds, dynamic selectors, exact publication paths, and cluster-access inputs.
 - [ ] Startup reconciliation failure blocks readiness; healthy candidate readiness requires all critical dependencies.
 - [ ] Outbox/delivery replay completes with no false completion or visible duplicate effects.
 - [ ] Audit history is queryable; audit remains application-level append-only, not a WORM/compliance claim.

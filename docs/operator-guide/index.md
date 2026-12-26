@@ -6,6 +6,8 @@ Documentation for **platform engineers and operators** running the Inari control
 
 - [Day-0 bootstrap](bootstrap.md) — install the platform cluster and control plane from `inari-helm-charts`
 - [Backup & restore (DR runbook)](backup-restore.md) — PostgreSQL PITR/WAL, OpenFGA and Keycloak recovery; coordinated live evidence is **NOT EXECUTED**
+- [Recreate pre-SaaS PostgreSQL and OpenFGA](recreate-pre-saas-iam.md) — **destructive, pre-SaaS-only** clean-slate recreation with independent approval and no migration/backfill path; live execution is **NOT EXECUTED**
+- [Event and authorization maintenance](event-and-authorization-maintenance.md) — outbox replay/pruning, canonical OpenFGA rebuild/verify, and post-GA additive model rollout
 - [High availability](high-availability.md) — 99.9% REST/API and agent-control target, with kubeproxy outside that claim; live evidence is **NOT EXECUTED**
 - [Fleet rollouts & agent upgrades](fleet-rollouts.md) — ClusterSets, staged rollouts, drift detection, upgrade channels
 - [Policy packs](policy-packs.md) — request-time OPA, render-time checks, Kyverno/CEL admission packs, exemptions
