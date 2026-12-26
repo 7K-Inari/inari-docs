@@ -46,7 +46,8 @@ Every attempt remains a failure unless explicitly marked otherwise. No failed re
 | `1101` | Keycloak rejected array-valued run attributes. |
 | `1117` | OpenFGA request omitted `tuple_keys`. |
 | `1129` | Simulator Deployment omitted registry pull secret. |
-| `1142` | Simulator startup exit 137 from repeated schema parsing/deep cloning. |
+| `1142` | Simulator readiness failed; cleanup occurred before container logs were retained, so diagnostic retention was added. |
+| `1158` | Retained diagnostics proved simulator startup exit 137 from repeated schema parsing/deep cloning. |
 | `1227` | All 100 resyncs pending; diagnostics were then added. |
 | `1311` | Server pods OOM-killed during full sync. |
 | `1330` | 13/100 resyncs completed with server stable; 87 pending. |
@@ -65,7 +66,7 @@ Earlier candidates `b75af1e9`, `6d2e1606`, and `cfd480e9` are superseded. Earlie
 - Agent harness fixes merged: #120–#124.
 - Private simulator identity at the final attempt: source `a08cd480c7ebfe8ebd3cc753b49cc7fccceb8b41`; image digest `sha256:869a775a135cecc23d0f02cf2a6e2406962bf576a6da6008ad78872f81169e00`.
 - Final server harness source `c2357d043fe2d4a4cf9f167da6588d28f9feb77f`; binary SHA-256 `19b42126e3d649c85df944403f87ebc03d6f72c64430d9604243caa090c1282b`.
-- All 26 run-scoped raw evidence directories were synchronized and verified byte-for-byte in private object storage.
+- All 27 preserved reference-attempt raw evidence directories were synchronized and verified byte-for-byte in private object storage. The earlier count of 26 omitted `1158`; the [evidence index](w6-agentfleet-evidence-index.md) enumerates every package.
 
 ## 5. Cleanup and restoration
 
@@ -74,13 +75,19 @@ Earlier candidates `b75af1e9`, `6d2e1606`, and `cfd480e9` are superseded. Earlie
 - Worker 3 scheduling restored; janitor remains enabled at `23 */6 * * *`.
 - Run-scoped simulator workloads, identities, RBAC, delivery Secrets, Prometheus resources, and listeners were removed. Protected registration-token files were deleted.
 - Fourteen decommissioned canary Vault documents have empty current values. The `w6-probe` current document also has zero keys.
-- Original backup `20261226T054458` remains readable through Barman inventory.
-- Ordinary candidate API `/healthz` and `/readyz` return 200, roles return 200, and the platform agent re-registered successfully.
+- Original backup `20261226T054458` and pre-candidate-restore backup `20261226T145805` remain present in the readable Barman inventory.
+- Ordinary candidate API `/healthz` and `/readyz` return 200, roles return 200, and the platform agent re-registered successfully. Its only pod is Ready with zero restarts and reached planned token-expiry stream rotation; the initial credential-convergence handshake failure remains observed, not erased.
 
-**Explicit cleanup result: FAIL_RESIDUAL_METADATA.** Non-secret OpenBao metadata directories remain, including `inari/clusters/w6-probe/oidc-client-secret` and decommissioned canary metadata directories. The current secret values are empty, but metadata deletion is denied to the server role and every inspected ESO role. Owner: **OpenBao administrator**. Zero residuals are not claimed.
+**Explicit cleanup result: FAIL_RESIDUAL_METADATA.** Non-secret OpenBao metadata directories remain, including `inari/clusters/w6-probe/oidc-client-secret` and decommissioned canary metadata directories. The current secret values are empty, but metadata deletion is denied to the server role and every inspected ESO role. Owners: **W6 integrator for handoff; OpenBao administrator for metadata deletion**. Zero residuals are not claimed.
 
 Machine-readable details: `final-cleanup-report.json`.
 
 ## 6. Future boundary
 
 Any changed comparison requires a fresh user decision, a new lock, and a new execution window. This assessment does not create a product-fix task or silently alter the reference/candidate contract.
+
+## 7. Evidence index
+
+The [sanitized evidence index](w6-agentfleet-evidence-index.md) lists all 27 reference-attempt packages, their verification-manifest digests, the ordinary candidate smoke identity, the decisive warm-up artifacts, and the final assessment package. Raw artifacts remain in private object storage under `s3://argo-workflows-artifacts/inari-e2e-w6/evidence/`; public documents contain no credentials or raw logs.
+
+[ADR-0023](../adr/0023-agent-gateway-ownership-and-ingestion.md) retains the architecture contract and now links this blocked live-evidence outcome without converting it into an HA or production claim.

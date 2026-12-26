@@ -5,7 +5,7 @@
 - Deciders: Inari platform engineering
 - Source: Inari pre-v1 architecture review (Kandev task `e4ca7633-5c19-4b21-9c79-6801253532ff`)
 
-> **Implementation status:** planned. Multi-replica agent serving and the production HA claim remain blocked until the integration and live disruption evidence passes.
+> **Implementation status:** planned. Multi-replica agent serving and the production HA claim remain blocked until the integration and live disruption evidence passes. The [final W6 assessment](../ops/w6-agentfleet-assessment.md) records an ordinary candidate smoke PASS but a reference warm-up FAIL; dependent comparison and HA/DR evidence was not executed. No G2, production readiness, or parent completion is claimed.
 
 ## Context
 
@@ -74,7 +74,7 @@ Planned token-expiry reconnect uses bounded jitter tied to the remaining validit
 
 Two gateway instances over one PostgreSQL database must cover cross-pod duplicate streams, stale release/renewal, owner death/TTL takeover, lost notifications, listener reconnect, command delivery during takeover and rolling drain. Command tests cover commit/rollback notification, fallback, redelivery, one-query resolution, waiter timeout and idempotency. Ingestion tests cover large mixed batches, duplicates, ordering, resurrection, empty syncs and replay. Status tests cover duplicate reconnect snapshots, unmatched/cross-cluster reports, every material field and concurrent duplicate snapshots, including assertions that duplicates create no additional audit, outbox or notification side effects.
 
-The [live E2E evidence runbook](../ops/v1-live-e2e-evidence.md) fixes the v1 gate at **100 clusters/5,000 instances/50 active syncs** and the diagnostic at **200/10,000/100**. It records query/write reductions, token rates, reconnect concurrency and fencing timelines. Current live evidence is **NOT EXECUTED**.
+The [live E2E evidence runbook](../ops/v1-live-e2e-evidence.md) fixes the v1 gate at **100 clusters/5,000 instances/50 active syncs** and the diagnostic at **200/10,000/100**. It records query/write reductions, token rates, reconnect concurrency and fencing timelines. The controlled W6 reference warm-up **FAILED** at 17/100 complete with 83 pending at the unchanged 120-second gate. Reference S1–S5, matched candidate S1–S5, HA/ownership/DR, and dependent diagnostics are **NOT EXECUTED** because no complete reference manifest exists. **W4 remains SKIPPED, NOT PASSED.**
 
 ## Consequences
 
