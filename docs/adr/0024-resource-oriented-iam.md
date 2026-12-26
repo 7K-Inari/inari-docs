@@ -208,7 +208,7 @@ Git-managed bundles, arbitrary conditions, and fine-grained Kubernetes policy do
 - OpenFGA readiness and recovery depend on complete current-state projection rather than historical deltas alone.
 - Clean-slate recreation deliberately destroys pre-SaaS data. A backup can restore a retired historical environment under separate approval, but it cannot be imported or backfilled into v1.
 - After GA, model changes require mixed-version evidence and disciplined writer/consumer sequencing; destructive contraction is a separate maintenance review.
-- The canonical matrix currently records unresolved audit, tenancy, notification, secret-store, and other current-to-canonical mappings. Those must be resolved through the reviewed registry rather than by adding unreviewed action names. The future W2 clean-schema/default-library child owns the policy-pack and tenant-zone default-policy mapping proposals under the one-resource-family rule; parent acceptance remains required before canonical completion.
+- The canonical matrix leaves organization-scoped verification-suite admission pending and rejects catalog-item targeting or `catalog.items.manage` for that path. Parent-approved audit, tenancy, identity, notification, secret-store, feature-flag, and addon actions are recorded, but their default-policy assignments remain W2 dependencies. The future W2 clean-schema/default-library child owns those proposals and the policy-pack/tenant-zone assignments under the one-resource-family rule; parent acceptance remains required before canonical completion.
 
 ### Required verification and retained recovery controls
 
