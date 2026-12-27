@@ -111,14 +111,14 @@ Histogram legend:
 
 | Bucket set | Unit | Finite boundaries |
 | --- | --- | --- |
-| api_http_seconds_v1 | s | 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1 2 5 10 |
-| command_ack_seconds_v1 | s | 0.05 0.1 0.25 0.5 1 2 5 10 30 60 |
-| event_delivery_seconds_v1 | s | 0.01 0.05 0.1 0.5 1 2 5 10 30 60 300 |
-| sync_seconds_v1 | s | 0.5 1 5 10 30 60 120 180 300 600 |
-| kubeproxy_open_seconds_v1 | s | 0.01 0.05 0.1 0.25 0.5 1 2 5 10 30 |
-| agent_session_lifetime_seconds_v1 | s | 1 5 30 60 120 300 600 1800 3600 |
-| batch_size_v1 | 1 | 1 2 5 10 25 64 128 256 |
-| capability_chunk_bytes_v1 | By | 1024 4096 16384 65536 262144 1.048576e+06 |
+| api_http_seconds_v1 | s | 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10 |
+| command_ack_seconds_v1 | s | 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60 |
+| event_delivery_seconds_v1 | s | 0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 30, 60, 300 |
+| sync_seconds_v1 | s | 0.5, 1, 5, 10, 30, 60, 120, 180, 300, 600 |
+| kubeproxy_open_seconds_v1 | s | 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30 |
+| agent_session_lifetime_seconds_v1 | s | 1, 5, 30, 60, 120, 300, 600, 1800, 3600 |
+| batch_size_v1 | 1 | 1, 2, 5, 10, 25, 64, 128, 256 |
+| capability_chunk_bytes_v1 | By | 1024, 4096, 16384, 65536, 262144, 1048576 |
 
 ## 6. Series-budget result
 
