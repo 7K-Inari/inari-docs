@@ -16,5 +16,6 @@ Also see:
 
 - [Threat model](../security/threat-model.md) — security posture per trust zone
 - [Load test report](../ops/load-test-v1.md) — numeric v1 scale gates and results; currently **NOT RUN — RELEASE BLOCKED**
+- [Service metrics assessment](../ops/metrics-assessment.md) — canonical catalog, current-state baseline, consumer updates, and implementation evidence index
 - [Upgrade/downgrade drill](../ops/upgrade-downgrade-drill.md) and [fleet rollout game-day](../ops/fleet-rollout-gameday.md) — M4 drill notes
 - [Release process](../ops/release-process.md)
