@@ -1,7 +1,7 @@
 # Service metrics assessment and implementation baseline
 
-**Document type:** Phase 0 current-state assessment and downstream implementation register  
-**Catalog:** inari.dev/telemetry/v1 / v1  
+**Document type:** Phase 0 current-state assessment and downstream implementation register<br>
+**Catalog:** inari.dev/telemetry/v1 / v1<br>
 **Status:** contract and baseline only; producer implementation is assigned to later waves
 
 !!! warning "No production-readiness verdict"
