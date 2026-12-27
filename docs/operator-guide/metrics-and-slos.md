@@ -60,8 +60,8 @@ These are external-evaluation examples, not deployed recording rules. The short-
 
 ### API availability and read latency
 
-**Panel:** API real-request availability  
-**Canonical query ID:** `query-api-availability`  
+**Panel:** API real-request availability<br>
+**Canonical query ID:** `query-api-availability`<br>
 **Target:** 99.9 percent over 30 days
 
 ```promql
@@ -70,8 +70,8 @@ sum(rate(http_server_request_duration_seconds_count{service_name="inari-server",
 
 The valid denominator includes `success`, `quality`, and `error`. Saturation and client cancellation are evaluated separately, not silently counted as success or failure. Health, readiness, and metrics routes use the canonical exclusions.
 
-**Panel:** API GET read p95  
-**Canonical query ID:** `query-api-read-p95`  
+**Panel:** API GET read p95<br>
+**Canonical query ID:** `query-api-read-p95`<br>
 **Existing load gate:** p95 at most 500ms under S1/S5; this is not a newly approved rolling latency SLO
 
 ```promql
@@ -82,14 +82,14 @@ histogram_quantile(0.95, sum(rate(http_server_request_duration_seconds_bucket{se
 
 Use two independent panels in one agent-control dashboard section. Do not combine them with API availability or with each other to hide a low-volume failure.
 
-**Panel:** server-observed registration availability  
+**Panel:** server-observed registration availability<br>
 **Canonical query ID:** `query-agent-registration-availability`
 
 ```promql
 sum(rate(inari_agent_registration_events_total{service_name="inari-server",result="success"}[5m])) / sum(rate(inari_agent_registration_events_total{service_name="inari-server",result=~"success|error"}[5m]))
 ```
 
-**Panel:** server-observed stream establishment availability  
+**Panel:** server-observed stream establishment availability<br>
 **Canonical query ID:** `query-agent-stream-availability`
 
 ```promql
