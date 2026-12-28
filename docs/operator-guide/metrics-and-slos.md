@@ -20,7 +20,7 @@ The machine-readable authorities are `inari-api/contract/telemetry/v1/catalog/me
 | Tunnel-agent | `inari-tunnel-agent` | Tenant-local `:8083/metrics` only; health remains `:8082` | Tenant-local relay observations only |
 | Extension SDK / ArgoCD reference | `inari-ext-argocd` for the initial registered producer | Extension-local, deployer-configured private `/metrics`; no fixed global port; disabled/no-op by default | W5 implementation is **pending** until actual merged PR/SHA and final Review/QA/CI evidence exists; no third-party ArgoCD telemetry |
 
-The server and kubeproxy application handlers do not expose `/metrics`. Their separate ClusterIP-only metrics Services and optional ServiceMonitor/NetworkPolicy/PrometheusRule templates do not install CRDs, controllers, or a monitoring backend. Public application, agent, and kubectl routes never reference the private metrics listener. Optional OTLP export is asynchronous and fail-open for application requests; successful application requests do not prove telemetry delivery.
+The server and kubeproxy application handlers do not expose `/metrics`. Their separate ClusterIP-only metrics Services and optional ServiceMonitor/NetworkPolicy/PrometheusRule templates do not install CRDs, controllers, or a monitoring backend. ServiceMonitor and NetworkPolicy integrations are opt-in; PrometheusRule is disabled in default/development values, while the existing production example explicitly opts in. None of these settings proves a deployed monitoring stack. Public application, agent, and kubectl routes never reference the private metrics listener. Optional OTLP export is asynchronous and fail-open for application requests; successful application requests do not prove telemetry delivery.
 
 ### Resource identity
 
@@ -58,7 +58,7 @@ A duration histogram's `_count` series is its request/observation total. Do not 
 | `By` | Bytes | Relayed bytes and capability chunk sizes |
 | `1` | Dimensionless count/state | Events, active sessions, queue depth/capacity, and connection counts |
 
-`inari_db_pool_acquire_duration_seconds_total` is cumulative acquire-duration seconds and therefore a counter, not a latency histogram. `inari_db_pool_acquires_total`, `_empty_acquires_total`, and `_canceled_acquires_total` are also monotonic counters.
+`inari_db_pool_acquire_duration_seconds_total` is cumulative acquire-duration seconds and therefore a counter, not a latency histogram. `inari_db_pool_acquires_total`, `_empty_acquires_total`, and `_canceled_acquires_total` are also monotonic counters. Source-pool resets are converted into new positive deltas rather than negative counter observations.
 
 ### Canonical bucket sets
 
@@ -103,6 +103,8 @@ The HTTP result taxonomy is:
 - `saturation`: 429/backpressure, evaluated separately;
 - `client_canceled`: client cancellation, evaluated separately rather than silently counted as success or failure;
 - `error`: a bad server/internal/deadline/unavailable availability event.
+
+A 405 response is `result="quality"`; because 405 is not in the bounded status list, its numeric status attribute is omitted. The API availability denominator has no method exclusion: `_OTHER` observations with `success`, `quality`, or `error` remain valid denominator events, and a 405 quality observation is not a success.
 
 Unknown extension/action values use the declared `other` fallback. The extension `code` allowlist has no `other` value; do not invent `code="other"`. W5 normalization behavior remains pending implementation evidence.
 
@@ -543,7 +545,7 @@ RUM remains **disabled**: no browser endpoint, RUM schema, Web-Vitals ingestion,
 
 ### DORA and interpretation runbooks
 
-[DORA delivery metrics](../ops/dora-metrics.md) are a separate monthly delivery-process measurement. They are not runtime health, service SLIs, adoption analytics, or inputs to the real-request gates.
+[DORA delivery metrics](../ops/dora-metrics.md) are a separate monthly delivery-process measurement. They are not runtime health, service SLIs, or inputs to the real-request gates.
 
 Use the focused interpretation runbooks:
 

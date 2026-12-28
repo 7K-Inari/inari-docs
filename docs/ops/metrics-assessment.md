@@ -295,6 +295,59 @@ The 24 canonical external-evaluation expressions have one human copy in [Metrics
 
 These examples are not deployed recording or alert rules. Shared server/agent definitions include the exact producer `service_name`; no example averages percentiles or mixes real and synthetic sources. API availability excludes health, readiness, and metrics routes; command SLIs use only `stage="total"` and retain operation labels; outbox SLIs retain handler labels. Exact maximum/per-event gates compare the threshold bucket with `_count` instead of using `histogram_quantile(1.0)`, which cannot recover an exact maximum.
 
+The non-rendered HTML comment below is a verification-only mirror required by the existing `inari-api` physical workspace reference test. It is not a second operational library. The canonical integrity check requires every entry to match both `slos.yaml` and the single rendered operator-guide expression.
+
+<!-- WORKSPACE-REFERENCE-MIRROR
+query-api-availability
+sum(rate(http_server_request_duration_seconds_count{service_name="inari-server",http_route!~"/healthz|/readyz|/metrics",result="success"}[5m])) / sum(rate(http_server_request_duration_seconds_count{service_name="inari-server",http_route!~"/healthz|/readyz|/metrics",result=~"success|quality|error"}[5m]))
+query-agent-registration-availability
+sum(rate(inari_agent_registration_events_total{service_name="inari-server",result="success"}[5m])) / sum(rate(inari_agent_registration_events_total{service_name="inari-server",result=~"success|error"}[5m]))
+query-agent-stream-availability
+sum(rate(inari_agent_stream_establish_events_total{service_name="inari-server",result="success"}[5m])) / sum(rate(inari_agent_stream_establish_events_total{service_name="inari-server",result=~"success|error"}[5m]))
+query-agent-command-availability
+sum(rate(inari_agent_command_roundtrip_duration_seconds_count{service_name="inari-server",stage="total",result="success"}[5m])) by (operation) / sum(rate(inari_agent_command_roundtrip_duration_seconds_count{service_name="inari-server",stage="total",result=~"success|error"}[5m])) by (operation)
+query-agent-ingestion-availability
+sum(rate(inari_agent_sync_duration_seconds_count{service_name="inari-server",scope="gateway",result="success"}[5m])) / sum(rate(inari_agent_sync_duration_seconds_count{service_name="inari-server",scope="gateway",result=~"success|error"}[5m]))
+query-global-agent-sessions-max
+max(inari_agent_sessions_active{service_name="inari-server"})
+query-api-read-p95
+histogram_quantile(0.95, sum(rate(http_server_request_duration_seconds_bucket{service_name="inari-server",http_request_method="GET",http_route=~"/api/v1/.*"}[5m])) by (le))
+query-api-read-p99
+histogram_quantile(0.99, sum(rate(http_server_request_duration_seconds_bucket{service_name="inari-server",http_request_method="GET",http_route=~"/api/v1/.*"}[5m])) by (le))
+query-token-server-p95
+histogram_quantile(0.95, sum(rate(http_server_request_duration_seconds_bucket{service_name="inari-server",http_route=~".*tokens.*"}[5m])) by (le))
+query-agent-token-refresh-p95
+histogram_quantile(0.95, sum(rate(inari_agent_token_refresh_duration_seconds_bucket{service_name="inari-agent"}[5m])) by (le))
+query-agent-token-failure-ratio
+sum(rate(inari_agent_token_refresh_events_total{service_name="inari-agent",result="error"}[5m])) / sum(rate(inari_agent_token_refresh_events_total{service_name="inari-agent",result=~"success|error"}[5m]))
+query-agent-reconnect-max
+sum(rate(inari_agent_stream_reconnect_duration_seconds_bucket{service_name="inari-agent",le="30"}[5m])) / sum(rate(inari_agent_stream_reconnect_duration_seconds_count{service_name="inari-agent"}[5m])) == 1
+query-agent-stream-establish-max
+sum(rate(inari_agent_stream_establish_duration_seconds_bucket{service_name="inari-agent",le="120"}[5m])) / sum(rate(inari_agent_stream_establish_duration_seconds_count{service_name="inari-agent"}[5m])) == 1
+query-fleet-resync-max
+sum(rate(inari_agent_sync_duration_seconds_bucket{service_name="inari-server",scope="gateway",le="300"}[5m])) / sum(rate(inari_agent_sync_duration_seconds_count{service_name="inari-server",scope="gateway"}[5m])) == 1
+query-command-ack-p95
+histogram_quantile(0.95, sum(rate(inari_agent_command_roundtrip_duration_seconds_bucket{service_name="inari-server",stage="total"}[5m])) by (le, operation))
+query-command-ack-p99
+histogram_quantile(0.99, sum(rate(inari_agent_command_roundtrip_duration_seconds_bucket{service_name="inari-server",stage="total"}[5m])) by (le, operation))
+query-capability-sync-max
+sum(rate(inari_agent_sync_duration_seconds_bucket{service_name="inari-agent",scope="agent",le="120"}[5m])) / sum(rate(inari_agent_sync_duration_seconds_count{service_name="inari-agent",scope="agent"}[5m])) == 1
+query-event-delivery-p95
+histogram_quantile(0.95, sum(rate(inari_outbox_delivery_duration_seconds_bucket{service_name="inari-server"}[5m])) by (le, handler))
+query-outbox-oldest-max
+max(inari_outbox_delivery_oldest_age_seconds{service_name="inari-server"}) by (handler)
+query-outbox-drain-max
+max(inari_outbox_delivery_oldest_age_seconds{service_name="inari-server"}) by (handler) > 300
+query-authz-reconciliation-staleness
+max(time() - inari_authz_reconciliation_last_success_timestamp_seconds{service_name="inari-server"})
+query-kubeproxy-open-p95
+histogram_quantile(0.95, sum(rate(inari_kubeproxy_connection_open_duration_seconds_bucket{service_name="inari-kubeproxy"}[5m])) by (le))
+query-kubeproxy-active
+max(inari_kubeproxy_connections_active{service_name="inari-kubeproxy"})
+query-kubeproxy-heartbeat-rate
+sum(rate(inari_kubeproxy_tunnel_heartbeat_failures_total{service_name="inari-kubeproxy"}[5m]))
+END-WORKSPACE-REFERENCE-MIRROR -->
+
 ## 12. Privacy and downstream guardrails
 
 All instrumentation attributes are finite allowlists. Unknown route/result values collapse only to a declared other value. Forbidden attributes include org/tenant/team/user/subject/cluster/agent/command/request/resource identity, raw URLs/paths/query strings, payloads, tokens/secrets/authorization material, error messages, repository or remote-entry URLs, and unbounded Kubernetes object names. http.route is a normalized template, never a concrete request path.
