@@ -6,7 +6,7 @@ Kubectl relay is **measurement_only**. It has no numeric availability SLO and is
 
 - Central kubeproxy observations use `service_name="inari-kubeproxy"` on private `:9090/metrics`.
 - Tenant-local tunnel observations use `service_name="inari-tunnel-agent"` on `:8083/metrics`; health remains `:8082`.
-- The two observation points explain different relay legs and are never centrally exported or pooled into an availability ratio.
+- The two observation points explain different relay legs. Tunnel observations are never centrally exported, and the two observation points are never pooled into an availability ratio.
 
 ## Signals and canonical panels
 
