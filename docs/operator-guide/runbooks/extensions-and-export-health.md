@@ -4,9 +4,9 @@
 
 Use this runbook for extension invocation RED and for deciding whether missing telemetry is a collection problem, an expected exposure boundary, or insufficient real traffic.
 
-!!! warning "Extension implementation pending"
+!!! note "Extension implementation merged"
 
-    At the 2026-12-28 evidence freeze, the extension W5 child was `IN_PROGRESS`; no verified merged PR/SHA plus final Review/QA/CI evidence existed. The two extension metrics below are canonical contracts, not a merged/live claim. Revalidate the [assessment register](../../ops/metrics-assessment.md#14-current-merged-implementation-and-execution-evidence) before changing that status.
+    At the 2026-12-29 evidence refresh, the extension SDK and ArgoCD reference implementations were merged with final Review/QA/CI evidence. The two extension metrics below remain canonical contracts, and their presence still depends on deployment and configuration. A merge is not a live health claim. See the [assessment register](../../ops/metrics-assessment.md#14-current-merged-implementation-and-execution-evidence) for exact PRs, SHAs, and residual limits.
 
 ## Extension RED contract
 
@@ -19,7 +19,7 @@ Both use only `extension`, `action`, `result`, and `code`, plus the four standar
 
 Exposure is extension-local, private, deployer-configured, and no-op/disabled by default. There is no fixed global port, public application `/metrics` route, collector discovery, or third-party ArgoCD dependency instrumentation.
 
-There are no canonical extension query IDs or extension SLO targets. The main guide provides clearly labelled [external diagnostic RED examples](../metrics-and-slos.md#9-extension-red-examples-and-pending-status); do not assign them a canonical query ID or readiness badge.
+There are no canonical extension query IDs or extension SLO targets. The main guide provides clearly labelled [external diagnostic RED examples](../metrics-and-slos.md#9-extension-red-examples-and-implementation-status); do not assign them a canonical query ID or readiness badge.
 
 ## Expected exposure before diagnosis
 
@@ -48,7 +48,7 @@ There are no canonical extension query IDs or extension SLO targets. The main gu
 | Server/kubeproxy scrape fails | Inspect external target discovery, private metrics Service/port, and optional NetworkPolicy selection | Application readiness does not prove scrape delivery |
 | OTLP data is absent while requests succeed | Inspect the deployer-supplied endpoint and external receiver/exporter evidence | Fail-open application success is not export success |
 | Agent/tunnel series are absent centrally | Confirm the tenant-local-only contract and use an authorized tenant-local consumer | Do not enable central export or call the central path healthy |
-| Extension has no listener/series | Check whether W5 is merged, telemetry is configured, and the deployer-supplied private listener is selected | No-op default is not a healthy extension signal |
+| Extension has no listener/series | Confirm that the deployment includes the merged W5 implementation, telemetry is configured, and the deployer-supplied private listener is selected | No-op default is not a healthy extension signal |
 | Extension errors rise | Inspect bounded action/result/code and correlate authorized extension logs | Do not instrument ArgoCD itself or expose payload/repository/resource identity |
 | Real traffic is below a gate | Report `insufficient_data` and consider an independent external synthetic journey | Never mix synthetic successes into the real ratio |
 

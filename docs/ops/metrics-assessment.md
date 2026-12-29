@@ -2,7 +2,7 @@
 
 **Document type:** Phase 0 historical baseline and current implementation/evidence register<br>
 **Catalog:** inari.dev/telemetry/v1 / v1<br>
-**Status:** W1–W4 merged; W5 extension implementation pending at the 2026-12-28 evidence freeze
+**Status:** W1–W4 and W5 extension implementation merged; evidence refreshed 2026-12-29
 
 !!! warning "No production-readiness verdict"
 
@@ -379,7 +379,7 @@ The workspace-root mode verifies physical sibling references and this register. 
 
 ## 14. Current merged implementation and execution evidence
 
-**Evidence freeze:** 2026-12-28. The seven pull requests and full merge SHAs below were revalidated through GitHub at Work start. A merge records source integration only; it is not a production, scale, HA, DR, revocation, RTO, or monitoring-backend verdict.
+**Evidence freeze:** 2026-12-29. The nine pull requests and full merge SHAs below were revalidated through GitHub, with W5 extension evidence refreshed during QA. A merge records source integration only; it is not a production, scale, HA, DR, revocation, RTO, deployment, or monitoring-backend verdict.
 
 | Wave / pull request | Merged main commit | Executed implementation evidence | Residual limits |
 | --- | --- | --- | --- |
@@ -390,6 +390,8 @@ The workspace-root mode verifies physical sibling references and this register. 
 | W3 — [inari-agent #125](https://github.com/7K-Inari/inari-agent/pull/125) | [67393616788d012e3b01b13df76275f61824bcd4](https://github.com/7K-Inari/inari-agent/commit/67393616788d012e3b01b13df76275f61824bcd4) | Agent/tunnel tenant-local telemetry and chart integration; Review/QA completed; build, test, lint, helm-chart, footprint-guard, and kind-e2e checks passed; offline protocol/privacy/cardinality checks executed. | Candidate image-size footprint and live CRD-heavy resource baseline/delta, 100-agent S1/S2/S4, and 200-agent diagnostic rows remain **NOT_RUN** as recorded. No central tenant export or resource-default change was introduced. |
 | W4 — [inari-server #304](https://github.com/7K-Inari/inari-server/pull/304) | [b7a7d4749c279647e8692db2bbce2637a307b259](https://github.com/7K-Inari/inari-server/commit/b7a7d4749c279647e8692db2bbce2637a307b259) | Kubeproxy private telemetry; Review/QA and all eight required checks passed. Final full unit/race, focused integration, pinned lint, native/container build, and canonical checks passed after remediation. | Live tunnel execution, scoped HA/restart/RTO drills, external backend queries, and production/HA/DR validation remain **NOT_RUN**. |
 | W4 — [release-bundle #265](https://github.com/7K-Inari/inari-release-bundle/pull/265) | [2a921602a47f885fea712e9ac6045fe2ae8a9725](https://github.com/7K-Inari/inari-release-bundle/commit/2a921602a47f885fea712e9ac6045fe2ae8a9725) | Kubeproxy chart/private scrape integration; validate/classify/lint-test passed, candidate skipped as configured, and full offline release/profile/lint evidence was recorded. | No CRD/controller/backend installation or live recovery proof is implied. |
+| W5 — [inari-plugin-sdk #66](https://github.com/7K-Inari/inari-plugin-sdk/pull/66) | [d9c8ecfe318f3df36f0b5cc236dc84639cb4529f](https://github.com/7K-Inari/inari-plugin-sdk/commit/d9c8ecfe318f3df36f0b5cc236dc84639cb4529f) | No-op-by-default extension invocation RED, private OTel/Prometheus exposure, resource/exemplar privacy, and concurrent-shutdown behavior; Review/QA completed and required lint/test CI passed. | Live kind, deployed collector/Prometheus/backend, and production-readiness checks remain **NOT_RUN**. Merged code is not deployment or live health evidence. |
+| W5 — [inari-ext-argocd #153](https://github.com/7K-Inari/inari-ext-argocd/pull/153) | [2995f055b1b32f84fb12bdcb92198686aa42012b](https://github.com/7K-Inari/inari-ext-argocd/commit/2995f055b1b32f84fb12bdcb92198686aa42012b) | ArgoCD action dogfooding and private dial-mode exposure with the SDK pinned to merged main commit `d9c8ecf`; Review/QA completed and Go/in-process E2E, UI, and backend-image CI passed. | Dogfood and in-process E2E are not live-fleet or deployed-backend evidence. Extension telemetry remains disabled/no-op until configured; no production verdict is implied. |
 
 ### W4 remediation record
 
@@ -402,11 +404,11 @@ The final W4 evidence supersedes intermediate QA-local tool limitations and incl
 
 Earlier no-space and teardown attempts were not passes; the final focused integration run passed. Later independent verification resolved the earlier QA-local lint, shellcheck, chart-testing, and image-build limitations. Those superseded tool limitations are not current failures, while the live/RTO/backend limitations above remain unresolved.
 
-### Cross-wave residual risk and pending work
+### Cross-wave residual risk and evidence limits
 
 - The W3 server QA waiver is scoped only to server #302 and release #264. Agent #125, W4, W5 extension work, and this documentation task do not inherit it.
 - The [load report](load-test-v1.md) remains **NOT RUN — RELEASE BLOCKED**. The [live E2E evidence runbook](v1-live-e2e-evidence.md) remains **NOT EXECUTED — RELEASE BLOCKED** for S1–S5, event recovery, HA/disruption, authorization revocation, kubeproxy interruption, isolated PITR/DR, and the 200-agent diagnostic.
-- External monitoring-backend evaluation and scheduled synthetic execution remain **NOT_RUN / not deployed**. Offline, unit, integration, mock-scrape, rendered-chart, and CI checks are not substitutes for those runs.
-- **W5 extension status: PENDING.** The SDK/reference-extension child remained `IN_PROGRESS` with no verified merged PR/SHA plus final Review/QA/CI evidence at this freeze. The two extension metric definitions below are catalog contracts, not a claim that extension RED is merged or live. This status must be revalidated before the docs PR is handed off.
+- External monitoring-backend evaluation and scheduled synthetic execution remain **NOT_RUN / not deployed**. Offline, unit, integration, mock-scrape, rendered-chart, dogfood, in-process E2E, and CI checks are not substitutes for those runs.
+- **W5 extension status: MERGED.** SDK #66 and reference #153 have verified merge SHAs and final Review/QA/CI evidence, recorded above. The two extension metric definitions in Section 9 are now backed by merged implementation evidence, but extension telemetry remains disabled/no-op until deployed and configured. Live kind, deployed collector/Prometheus/backend, and production-readiness checks remain **NOT_RUN**.
 
 Related evidence: [load test report](load-test-v1.md), [live E2E evidence](v1-live-e2e-evidence.md), [high availability](../operator-guide/high-availability.md), [backup and restore](../operator-guide/backup-restore.md), and [event and authorization maintenance](../operator-guide/event-and-authorization-maintenance.md).

@@ -18,7 +18,7 @@ The machine-readable authorities are `inari-api/contract/telemetry/v1/catalog/me
 | Kubeproxy | `inari-kubeproxy` | Central-private `:9090/metrics`; optional deployer-configured OTLP | Measurement-only kubectl relay; outside the control-plane availability claim |
 | Agent | `inari-agent` | Tenant-local `:8080/metrics` only | No OTLP, remote-write, collector sidecar, or central tenant export |
 | Tunnel-agent | `inari-tunnel-agent` | Tenant-local `:8083/metrics` only; health remains `:8082` | Tenant-local relay observations only |
-| Extension SDK / ArgoCD reference | `inari-ext-argocd` for the initial registered producer | Extension-local, deployer-configured private `/metrics`; no fixed global port; disabled/no-op by default | W5 implementation is **pending** until actual merged PR/SHA and final Review/QA/CI evidence exists; no third-party ArgoCD telemetry |
+| Extension SDK / ArgoCD reference | `inari-ext-argocd` for the initial registered producer | Extension-local, deployer-configured private `/metrics`; no fixed global port; disabled/no-op by default | W5 implementation is **merged** with final Review/QA/CI evidence; deployment or live monitoring is not implied; no third-party ArgoCD telemetry |
 
 The server and kubeproxy application handlers do not expose `/metrics`. Their separate ClusterIP-only metrics Services and optional ServiceMonitor/NetworkPolicy/PrometheusRule templates do not install CRDs, controllers, or a monitoring backend. ServiceMonitor and NetworkPolicy integrations are opt-in; PrometheusRule is disabled in default/development values, while the existing production example explicitly opts in. None of these settings proves a deployed monitoring stack. Public application, agent, and kubectl routes never reference the private metrics listener. Optional OTLP export is asynchronous and fail-open for application requests; successful application requests do not prove telemetry delivery.
 
@@ -106,7 +106,7 @@ The HTTP result taxonomy is:
 
 A 405 response is `result="quality"`; because 405 is not in the bounded status list, its numeric status attribute is omitted. The API availability denominator has no method exclusion: `_OTHER` observations with `success`, `quality`, or `error` remain valid denominator events, and a 405 quality observation is not a success.
 
-Unknown extension/action values use the declared `other` fallback. The extension `code` allowlist has no `other` value; do not invent `code="other"`. W5 normalization behavior remains pending implementation evidence.
+Unknown extension/action values use the declared `other` fallback. The extension `code` allowlist has no `other` value; do not invent `code="other"`. Merged W5 tests cover this normalization behavior, but those tests are not live deployment evidence.
 
 ### Forbidden labels and privacy
 
@@ -124,7 +124,7 @@ Catalog estimates are per pod. Histogram estimates multiply label cardinality by
 | Tunnel-agent | 110 | 512 | 622 / 2000 |
 | Extension SDK / reference | 224 planning estimate per producer | 0 | **No approved hard limit** |
 
-The extension value is a planning estimate, not a measured or worst-case bound. Actual W5 evidence remains pending and must not be inferred from this table.
+The extension value is a planning estimate, not a measured or worst-case bound. Merged W5 dogfood/dial evidence is recorded in the assessment register; it does not turn this estimate into a production measurement or hard limit.
 
 ## 4. Producer, scope, and stage distinctions
 
@@ -489,11 +489,11 @@ Suggested dashboard groups are API/auth, agent registration/stream, command/sync
 
 Alert destinations, ticket/page policy, on-call ownership, rule deployment, and response escalation belong to the external monitoring owner. The optional chart PrometheusRule templates are integration examples, not a deployed Alertmanager or routing contract.
 
-## 9. Extension RED examples and pending status
+## 9. Extension RED examples and implementation status
 
-!!! warning "W5 implementation pending"
+!!! note "W5 implementation merged"
 
-    The two extension instruments are canonical catalog contracts. At the 2026-12-28 evidence freeze, the SDK/reference-extension child was still `IN_PROGRESS`; no merged PR/SHA plus final Review/QA/CI evidence existed. These examples become implementation guidance only after that status changes in the [assessment register](../ops/metrics-assessment.md#14-current-merged-implementation-and-execution-evidence).
+    The two extension instruments are canonical catalog contracts with merged SDK/reference implementations. At the 2026-12-29 evidence refresh, PRs #66 and #153 had verified merge SHAs and final Review/QA/CI evidence. These examples remain external diagnostics, not proof of deployment, collection, or live health. See the [assessment register](../ops/metrics-assessment.md#14-current-merged-implementation-and-execution-evidence) for exact evidence and residual limits.
 
 | Catalog ID | Prometheus name | Type/unit/buckets | Bounded labels |
 | --- | --- | --- | --- |
