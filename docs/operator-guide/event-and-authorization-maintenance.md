@@ -2,7 +2,7 @@
 
 Inari v1 uses the PostgreSQL transactional outbox and 13 per-handler delivery workers. There is no NATS or nats-box dependency. Delivery is at-least-once; handlers must remain idempotent. PostgreSQL is the replay source of truth, and `audit.Publisher` is only a future external-relay seam, not a second internal delivery mode.
 
-The registered handlers are `authz-tuple-writer`, `resource-target-authz`, `notifications`, `orchestrator-resume`, `policy-distribute`, `tzf-resume`, `tenant-deletion-resume`, `fleet-resume`, `scaffold-resume`, `addons-fleet-reconcile`, `clusterdex-reconcile`, `git-webhook-finalizer`, and `rbac-materialize`.
+The target resource-oriented IAM projection removes the legacy role/tuple and resource-target-grant side channels. Org-fenced IAM compiler/projection workers own identity and publication relationships, while confirmed ClusterAccessGrants remain a separate native-RBAC materialization input. Other registered outbox handlers continue to own notifications, orchestration, policy distribution, tenant-zone/tenant deletion, fleet/scaffold/addon reconciliation, identity reconciliation, Git finalization, and native RBAC materialization; the server registry is the authoritative exact handler inventory.
 
 !!! warning "Live evidence remains separate"
     The commands below are implemented for operator use, but production scale, HA, issued-token and PITR/RPO/RTO evidence remains **NOT EXECUTED** until the coordinated W6 run. Offline tests are not a production verdict.
@@ -65,9 +65,11 @@ The JSON result reports deleted and skipped-active counts. Never reduce the hori
 
 ## OpenFGA rebuild and verify
 
-The full projection is rebuilt from current PostgreSQL and Keycloak state: every active and empty organization, team memberships/roles, all parent edges, platform administrators and resource-target grants. Deleting/deleted tenants remain excluded. Initial startup readiness requires this rebuild to succeed; incremental authorization loops and event delivery start only afterward. Liveness remains process-only.
+The full projection is rebuilt from current PostgreSQL, Keycloak, and domain-inventory state: every active and empty organization; pure organization/team memberships; all identity Policies, Roles, RoleBindings, and ResourcePolicies with active immutable versions; identity allow/deny relations; structural and organization/exact-cluster publication edges; selector/source/publication revisions; and confirmed ClusterAccessGrant inputs. Legacy role bundles, role IDs, resource-target grants, and catalog-visibility tables are not recovery inputs. Deleting/deleted organizations and deactivated direct-user bindings remain retracted.
 
-Use `authz verify` for a read-only comparison of the desired projection with the selected content-pinned OpenFGA model's tuples:
+Incremental handlers, dynamic reprojection, full rebuild, and per-org rebuild use the same pure compiler, organization projection lock, and revision fencing. Workers re-read desired state rather than trusting event payloads, recheck policy/selector/publication hashes before and after writes, retract before granting, and record desired/applied revisions only while their lock and snapshots remain valid. Initial startup readiness requires critical reconciliation to succeed; liveness remains process-only.
+
+Use `authz verify` for a read-only comparison of the desired projection with the selected content-pinned OpenFGA model's relationships:
 
 ```sh
 inari-server authz verify
@@ -76,14 +78,27 @@ inari-server authz verify
 A rebuild requires both a readable backup and verified writer shutdown:
 
 1. Take and verify the required PostgreSQL/Keycloak/OpenFGA backups.
-2. Scale every normal inari-server Deployment to zero and verify no REST/agent/worker writer endpoints remain.
-3. Run a uniquely named maintenance Job with `maintenance.operation=authz-rebuild`, `maintenance.confirmBackup=true`, and `maintenance.confirmWritersStopped=true`.
-4. Require `Verified=true` and a zero exit status. Any source, Keycloak, OpenFGA or tuple mismatch fails the Job.
-5. Restore the desired replica count and verify composite readiness, fresh checks, agents and event replay before ending recovery.
+2. Scale every normal inari-server Deployment to zero and verify no REST/agent/worker writer endpoints remain. This writer shutdown is an operational gate, not authorization for the pre-SaaS destructive reset.
+3. Run a uniquely named maintenance Job with `maintenance.operation=authz-rebuild`, `maintenance.confirmBackup=true`, and `maintenance.confirmWritersStopped=true` against the exact approved target.
+4. Require `Verified=true` and a zero exit status. Any source, Keycloak, OpenFGA, selector, publication, membership, or managed-relationship mismatch fails the Job.
+5. Verify a second organization is byte/equivalence unchanged during a per-org rebuild. Restore the desired replica count and verify composite readiness, fresh checks, agents, and idempotent event replay before ending recovery.
 
-The Job uses the same pinned server image, external database/Keycloak/Redis secret references, restricted non-root security context and no mounted service-account token. It starts no REST, agent, worker or retention runtime.
+The Job uses the same pinned server image, external database/Keycloak/Redis secret references, restricted non-root security context, and no mounted service-account token. It starts no REST, agent, worker, or retention runtime.
 
-Projection verification alone is not the complete live allow/deny matrix. W6 must still run that matrix after an empty-store rebuild and prove agent reconnection and full RPO/RTO.
+Projection verification alone is not the complete live allow/deny/publication matrix. Run the canonical scenarios in `7K-Inari-inari-tests/scripts/e2e/stack/suite/testdata/iam/` after an empty-store rebuild and per-org rebuild, and prove agent reconnection and full RPO/RTO. Pending W2 default-policy mappings remain blockers, not skipped scenarios. The [pre-SaaS recreation runbook](recreate-pre-saas-iam.md) is a separate intentionally destructive procedure and is never an ordinary recovery shortcut.
+
+## Post-GA authorization-model rollout
+
+The pre-SaaS clean-slate exception expires at SaaS v1. Later model changes follow [expand/contract migrations](../ops/expand-contract-migrations.md) and do not use the recreation runbook.
+
+1. **Expand additively.** Add the reviewed action/resource/relations while retaining every relation consumed by N replicas, maintenance Jobs, and rebuild workers. Generate, review, and pin the exact N+1 model/export before deployment.
+2. **Deploy writers first.** Roll out projection/rebuild writers that can produce both the retained N relationships and the additive N+1 relationships. Verify desired/applied revisions and exact rebuild/verify before any consumer requires the new relation.
+3. **Deploy PEP consumers second.** Older replicas continue using their pinned N model while newer replicas select N+1. Do not route models per organization; mixed availability is provided by compatible pinned release selection.
+4. **Verify mixed N/N+1 behavior.** Run direct/inherited allow, default/explicit deny, publication/retraction, exact-cluster, selector, and sensitive fresh-check scenarios on both versions and across mixed replicas. A correlation error, missing relation, unexpected decision, or readiness regression stops the rollout.
+5. **Verify recovery before advancing.** Run the canonical permission/publication matrix plus exact empty-store and per-org rebuild/verify. Record model digests, replica versions, scenario results, and reconciliation age. Failure stops advancement; compatible code/Git revert is the rollback mechanism.
+6. **Contract separately.** Remove an old relation or change its semantics only in a separate reviewed maintenance change after every consumer, writer, maintenance Job, and rebuild path has stopped using it. Destructive relation removal is forbidden in an ordinary feature deployment.
+
+The tabletop evidence for writer ordering, N/N+1 failure, recovery gates, and destructive-change rejection is documented in the [recreation runbook](recreate-pre-saas-iam.md#17-additive-rollout-tabletop-review-documentation-only) without claiming a live rollout.
 
 ## Production Keycloak and token checks
 
