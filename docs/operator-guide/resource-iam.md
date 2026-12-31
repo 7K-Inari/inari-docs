@@ -43,6 +43,12 @@ The server rejects default-document deletion, cross-tenant references, nested Ro
 - Missing, inactive, and other-organization resources return non-disclosing not-found behavior. Do not add error messages that reveal resource existence across organizations.
 - Native ClusterAccessGrants remain separate. A control-plane kubectl allow does not create Kubernetes RBAC, and a native grant cannot bypass the fresh control-plane check.
 
+### 3.1 Native grants and scaffolded teams
+
+Scaffolded component maintainers are pure teams, not legacy role assignments. The scaffold `binding-rbac` step proposes a native ClusterAccessGrant for the exact target cluster and records its ID and `proposed` state. It never confirms that grant itself. A different authorized reviewer must confirm it through the normal cluster access-grant flow before ClusterDex or native Kubernetes RBAC materialization gives the team access. Proposed and deactivated grants render no access, and a retry returns the existing grant without duplicate audit or outbox events.
+
+Legacy organization-role mappings are not translated into ArgoCD groups or Kubernetes RBAC. ClusterDex and native materialization each evaluate only confirmed grants for the exact cluster.
+
 ## 4. Optional per-organization four-eyes approval
 
 High-risk classification covers global/whole-type wildcards, explicit denies affecting IAM/admin actions, default-admin RoleBinding changes, broad ResourcePolicy publication changes, and high-privilege ClusterAccessGrants. Sensitive/fresh-check metadata is separate from this approval metadata.
