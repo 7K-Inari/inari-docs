@@ -487,7 +487,7 @@ All ten recommendations below are committed: P0/P1 items are in §7.1/§7.2 as *
 6. **DNS/ingress/TLS automation (P1)** — ExternalDNS + cert-manager as platform-cluster shared services, surfaced as catalog capabilities; "basic DNS" is in the canonical MVP definition.[^22^]
 7. **Notifications (P2)** — cheap, high perceived polish.
 8. **Scorecards from capability data (P2→v1.1)** — score what clusters *actually have*; this is where capability discovery compounds.
-9. **Adoption metrics built-in (P2)** — ~45% of platform teams measure nothing[^23^]; built-in dashboards serve both users and the project's credibility.
+9. **Adoption metrics built-in (P2)** — ~45% of platform teams measure nothing[^23^]; built-in dashboards serve both users and the project's credibility. The M2 audit-first read model and RICE contracts are specified in [Adoption analytics and RICE architecture](adoption-analytics.md).
 10. **Per-tenant cost visibility (P2, v1.2)** — almost no IDP does FinOps; even basic cost awareness prevents over-provisioning blowback.
 
 **Explicitly out of v1** (per MVP evidence): multi-cloud beyond AWS, service mesh, advanced CI/CD (blue/green), deep observability stacks, high-compliance features, Control Tower/AFT-style vending governance (Inari-native zone vending ships instead, §5.12).

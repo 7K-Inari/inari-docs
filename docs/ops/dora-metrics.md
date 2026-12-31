@@ -12,6 +12,8 @@ Track DORA’s five software delivery metrics for the Inari platform as one serv
 
 RC, edge, preview, test, and diagnostic executions are **not production deployments**. A green Release PR gate alone is not deployment evidence. Stable deployment PR automation is deferred, so the first baseline is a manual monthly review; no metrics service is required.
 
+The [M2 adoption analytics architecture](../architecture/adoption-analytics.md) can present these reviewed monthly results with exact UTC calendar-month boundaries. The current workspace has no persisted reviewed machine-readable DORA result source or reliable organization-attribution feed, so its organization and instance APIs return `unknown/no_reviewed_result` with null values. They do not derive DORA from deployment/adoption facts, invent zeros or estimates, or perform real-time recomputation. Supplying a real reviewed source or adding a manual result-import contract requires separate approval.
+
 ## Operating practice
 
 1. Record each stable deployment’s commit, reviewed approval, start/end timestamps, outcome, and incident link when applicable.
