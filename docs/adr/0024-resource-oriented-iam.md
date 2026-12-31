@@ -141,11 +141,11 @@ Organization-member removal automatically deactivates that user's direct RoleBin
 
 ### Optional four-eyes approval
 
-Before GA, the existing approvals gate will support an optional per-organization four-eyes setting for high-risk IAM changes. It is not globally enabled by default.
+The existing approvals gate supports an optional per-organization four-eyes setting for high-risk IAM changes through `approval_config.iamFourEyes`. It is not globally enabled by default; omission leaves it disabled.
 
 High-risk classification covers global wildcards, explicit denies affecting IAM/admin actions, default-admin RoleBinding changes, broad ResourcePolicy publication changes, and high-privilege ClusterAccessGrants. High-risk approval metadata is distinct from sensitive/fresh-check metadata.
 
-The implementation preserves self-approval rejection, approval expiry, pending-projection behavior, and audit provenance.
+When enabled, apply creates an immutable approval request before any document or projection write and returns `pending_approval` with an `approvalId`. The requester cannot self-approve. An independent approver must freshly hold `approvals.requests.decide` and `iam.apply` at decision and release time. The normal Apply path rechecks the exact plan and approval on outbox resume, preserving idempotency, expiry, pending-projection behavior, and audit provenance. Low-risk plans do not create requests, and disabling the setting does not bypass an existing request's history.
 
 ### Clean-slate pre-SaaS v1
 
