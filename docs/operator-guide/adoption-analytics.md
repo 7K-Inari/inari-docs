@@ -1,6 +1,6 @@
 # Operate adoption analytics
 
-Use this guide for the organization and instance adoption read model, RICE records, and their fixed APIs. For service-health telemetry, see [Metrics, SLIs, and SLOs](metrics-and-slos.md). The two systems have different data, privacy, retention, and freshness contracts.
+Use this guide for the organization and instance adoption read model, fixed adoption APIs, and RICE supporting store contracts. RICE HTTP APIs remain gated. For service-health telemetry, see [Metrics, SLIs, and SLOs](metrics-and-slos.md). The two systems have different data, privacy, retention, and freshness contracts.
 
 !!! warning "Aggregate product analytics only"
 
@@ -24,16 +24,25 @@ Interpret states as follows:
 
 | State | Meaning | Operator action |
 | --- | --- | --- |
-| `fresh` and `ok` | The complete source window and five-minute refresh are valid | Use the displayed value and numerator/denominator |
+| `fresh` and `ok` | The complete source window and five-minute refresh are valid, with no repair applicable to the requested scope/window | Use the displayed value and numerator/denominator |
 | Fresh zero | No qualifying activity in a fully covered population | Do not convert it into an SLI failure |
 | `not_applicable` | Feature denominator is zero eligible organizations | Check lifecycle/plan eligibility, not activity |
 | `unknown/source_history_unavailable` | Retained sources do not cover the requested window | Run only a bounded source-supported backfill; never invent history |
 | `unknown/stale` | Last success or source watermark exceeds five minutes | Check the leader-leased runner, database, source cursors, and plan-limit evaluator |
-| `unknown/repair_pending` | A late fact requires deterministic projection repair | Allow the bounded refresh to finish; do not manually edit aggregate rows |
+| `unknown/actor_class_unknown` | Actor provenance is unknown for a qualifying source row affecting the requested window | Investigate authenticated actor provenance; never infer a human from a subject name or convert the gap to zero |
+| `unknown/activity_recording_failed` | A recorded activity-coverage gap affects the requested window | Investigate the activity recorder and source coverage; do not treat the incomplete count as zero |
+| `unknown/repair_pending` | A late fact created a repair scoped to an organization or instance and affected window | Allow the bounded repair to finish; unrelated organizations and non-overlapping windows are not invalidated by that repair |
+| Refresh `error` | The latest refresh failed; last successful refresh and source watermark are preserved | Check the runner and database; do not treat the failed attempt as a new watermark or as zero activity |
+
+Normal refresh incrementally adds and expires event-time bucket contributions and commits durable per-window checkpoints. It does not rebuild all rolling membership. A late fact triggers deterministic repair only for its recorded organization/instance/window scope, so only affected values become unknown. Do not manually edit aggregate rows.
+
+A refresh error sets error state without advancing or clearing the last-success and source-watermark timestamps. Activity coverage gaps affect every overlapping window and leave non-overlapping windows unaffected. This activity-coverage behavior is a contract only; the curated HTTP activity sink implementation remains gated, and open HTTP work-in-progress findings are not claimed fixed.
 
 `smallCohort=true` means one through four active users. The exact value is intentionally still visible. A zero or five-plus value has the flag false.
 
-Trend fields refer to the immediately preceding equivalent UTC window. `zero_baseline` leaves relative percentage change null while preserving absolute change. Missing or stale previous history makes the comparison unknown.
+Active-user classification requires explicit authenticated human provenance. Unknown-provenance facts are quarantined and produce `unknown/actor_class_unknown`; operators must not reclassify them from subject names.
+
+Trend fields compare both counts and feature rates with the immediately preceding equivalent UTC window. Count `absoluteChange` is a count delta; feature-rate `absoluteChangePercentagePoints` is expressed in percentage points. `zero_baseline` leaves relative percentage change null while preserving absolute change. Previous snapshots must have complete provenance and valid coverage, freshness, and repair state; a coverage gap in either the current or previous equivalent window also suppresses the trend. Missing, stale, or incomplete previous history makes the comparison unknown.
 
 ## Feature rates
 
@@ -48,9 +57,13 @@ The initial feature keys are `deployments`, `approvals`, and `fleet_rollouts`. E
 
 ## RICE operation
 
+RICE HTTP APIs remain gated. The operations and authorization below are supporting store and authorization contracts, not a claim that HTTP work-in-progress findings are fixed.
+
 Platform engineers create/edit drafts and refresh Reach with `analytics.rice.draft`. Organization managers edit Impact/Confidence/Effort and finalize with `analytics.rice.finalize`. Inari admins can administer organization and instance records through platform routes.
 
 Always send the current `expectedRevision`. On `409 revision_conflict`, read the proposal again and review the other writer's revision before retrying. Do not retry blindly with the same expected revision.
+
+Proposal-list and revision-list storage use bounded deterministic SQL keyset pagination with exact organization/instance ownership on every page. Revision queries bind both proposal identity and exact owner, preventing cursors or proposal IDs from crossing ownership scope.
 
 Reach refresh uses the same fresh aggregate snapshots as adoption and records an immutable source query/version and evaluation time. If the aggregate is stale or incomplete, refresh fails; it never replaces a good snapshot with zero. Finalized proposals cannot be edited or reopened. Create a new proposal for corrections.
 
@@ -74,13 +87,13 @@ inari-server adoption verify \
 
 Optional `--org` accepts a stable organization ID for a bounded organization backfill. Batch must be 1–500; the range cannot exceed 13 calendar months. Resume an incomplete bounded run rather than using an unbounded selector.
 
-Backfill output reports batches, newly inserted canonical facts, mismatches, and completion. `verify` does not write facts/buckets, advance source cursors, publish coverage, or restore a mismatch. A nonzero `Mismatches` value means the retained sources and canonical projection differ; investigate before running backfill.
+Backfill output reports batches, newly inserted canonical facts, mismatches, and completion. Read-only `verify` detects missing, altered, and extra canonical facts; missing represented aggregate rows; rolling-snapshot and de-identified daily organization/feature aggregate drift; and `complete`/`coverage_start` provenance drift. It does not write facts, buckets, or aggregates; advance source cursors; publish coverage; or restore a mismatch. A nonzero `Mismatches` value means one or more of those source/canonical/projection comparisons differ; investigate before running backfill.
 
 If retained audit/outbox history begins after the requested start, the corresponding API window remains `source_history_unavailable`. Backfill does not create older DORA or adoption history.
 
 ## Retention and recovery
 
-- User/login/detail facts, event-time buckets, membership detail, and rolling snapshots: at least 35 days.
+- User/login/detail facts, event-time buckets, membership detail, and rolling snapshots: at least 35 days. The persisted detail floor invalidates rolling/feature windows whose start precedes retained detail; live membership checkpoints are not discarded by bounded retention.
 - De-identified daily organization and feature aggregates: current UTC month plus the preceding 12 calendar months.
 - RICE proposals, revisions, and Reach snapshots: record lifetime; organization deletion ends organization record lifetime.
 - DORA: existing policy and reviewed evidence only.

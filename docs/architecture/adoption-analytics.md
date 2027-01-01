@@ -13,7 +13,7 @@ The read model uses authoritative server records first:
 
 | Source | Analytics use | Important exclusion |
 | --- | --- | --- |
-| `audit_events` and `audit_archive` | Reviewed committed human writes and explicitly registered managed operations | Generic machine-audit ingestion, automation impersonation, agents, health/status, and unknown actions do not create active users |
+| `audit_events` and `audit_archive` | Reviewed committed writes with explicit authenticated human provenance and explicitly registered managed operations | Generic machine-audit ingestion, automation impersonation, agents, health/status, unknown actions, and unknown actor provenance do not create active users |
 | `outbox` | Terminal successful deployment, registration, rollout, and platform-resource operation payloads | Intermediate requests, PR merges, continuous status, and health checks are not terminal adoption |
 | `organizations`, `clusters`, `agent_sessions` | Current lifecycle eligibility, registration, connectivity, and recent agent activity | Heartbeats never make a user or organization active |
 | `tenant_git_repos`, `approval_config`, `cluster_sets` | Current feature configuration | Configuration is not successful use |
@@ -23,6 +23,8 @@ The read model uses authoritative server records first:
 
 Attribution uses event-time organization/workflow ownership and records source plus `adoption-rules-v1`. Names, membership, raw resource payloads, and heuristic organization inference are not used. A fact contains only the internal actor subject when required for exact distinct counting, optional bounded feature/cluster ownership, event and receipt times, and provenance.
 
+Actor classification requires explicit authenticated human provenance. Subject-name patterns are never used to infer a human or automation actor. Unknown provenance quarantines the fact and makes affected values `unknown/actor_class_unknown`; it is neither counted as activity nor silently treated as inactivity. The activity-coverage behavior is a read-model contract only: the curated HTTP activity sink implementation remains gated.
+
 ## 2. Read model and aggregation
 
 Canonical `adoption_activity_facts` are inserted idempotently by stable source keys. Five-minute `adoption_activity_buckets` collapse repeated user/cluster presence while retaining exact login counts. Hot-to-archive audit movement and outbox redelivery therefore cannot double count activity.
@@ -30,12 +32,16 @@ Canonical `adoption_activity_facts` are inserted idempotently by stable source k
 The leader-leased refresh runner runs every minute by default:
 
 1. Ingest bounded audit hot/archive and outbox batches using transactional cursors.
-2. Rebuild organization and independent instance rolling membership from canonical event-time buckets.
+2. Incrementally add and expire canonical event-time bucket contributions, committing durable per-window checkpoints for organization and independent instance rolling membership.
 3. Publish 24-hour, 7-day, and 30-day organization and instance snapshots.
 4. Evaluate feature eligibility/configuration and publish feature snapshots.
 5. Publish de-identified current UTC-day organization and feature aggregates.
 
-A complete bounded source pass establishes `coverage_start`. APIs require source coverage, a successful refresh, no pending repair, and last-success/source-watermark age no greater than five minutes. Late and out-of-order facts mark repair and are handled deterministically by rebuilding the affected canonical projection. Missing coverage or stale sources produce `unknown`; they never become a fresh zero.
+Normal refresh is incremental; it does not rebuild rolling membership from all canonical buckets. Durable per-window checkpoints make interrupted add/expire processing resumable and idempotent.
+
+A complete bounded source pass establishes `coverage_start`. APIs require source coverage, a successful refresh, no pending repair applicable to the requested scope/window, and last-success/source-watermark age no greater than five minutes. Late and out-of-order facts create repair records scoped to organization or instance and to the affected window. Only values in those scopes and overlapping windows become `unknown/repair_pending`; the late fact does not by itself invalidate unrelated organizations or non-overlapping windows. Deterministic repair rebuilds only the affected canonical projection.
+
+Refresh errors set the refresh error state while preserving the last successful refresh and source watermark. They neither advance those timestamps nor erase the last-success metadata used for freshness decisions. Activity coverage gaps make every overlapping window `unknown`, never a fresh zero; non-overlapping windows are not invalidated by the gap. This coverage behavior is a contract only, and the curated HTTP activity sink implementation remains gated.
 
 Current registration/connectivity/recent-agent activity is queried at request time and carries a separate `observedAt`. Request handling does not scan audit history.
 
@@ -47,7 +53,7 @@ Current registration/connectivity/recent-agent activity is queried at request ti
 - An active organization has an active user or a successful attributed managed operation. Continuous reconciliation and health checks do not count.
 - Registered, currently connected, recently active, and actively managed clusters are separate states. Actively managed requires a successful managed operation in the selected window.
 - `smallCohort` is exactly `0 < activeUsers < 5`. Values remain visible; the flag is false at zero or five and above.
-- Trends compare the immediately preceding equivalent UTC window. Relative change is unavailable for a zero baseline; missing or stale history is `unknown`.
+- Trends compare the immediately preceding equivalent UTC window for both counts and feature rates. Count `absoluteChange` is a count delta; feature-rate `absoluteChangePercentagePoints` is expressed in percentage points, not as a relative percentage. Relative change is unavailable for a zero baseline. A previous snapshot is eligible only when its provenance is complete and its source coverage, freshness, and repair state are valid; a coverage gap in either the current or previous equivalent window also makes the comparison `unknown`. Missing, stale, or incomplete history makes the comparison `unknown`.
 
 The initial feature registry is deliberately limited to sources with reliable semantics:
 
@@ -59,7 +65,9 @@ The initial feature registry is deliberately limited to sources with reliable se
 
 For each feature, `rate = using eligible organizations / eligible organizations`. Eligible organizations with no use produce 0%; zero eligible organizations produces `not_applicable`; stale, missing, or unevaluable sources produce `unknown`. Enabled, configured, and used remain separate fields.
 
-## 4. Authorized APIs
+## 4. Authorized API contracts
+
+The fixed routes below define the authorization and response contracts. RICE HTTP APIs remain gated; the RICE behavior in section 5 is a supporting store contract, not an HTTP-completion claim. The curated HTTP activity sink and the login HTTP strict-body/concurrent-rate-limit remediation also remain gated. These contracts do not claim that open HTTP work-in-progress findings are fixed.
 
 Organization routes:
 
@@ -83,6 +91,8 @@ Responses expose fixed aggregates, exact windows, numerator/denominator, rule/qu
 
 A proposal is organization- or instance-scoped and has a complete immutable revision for every create, metadata edit, Reach refresh, manual-score edit, and finalization. Each successful mutation updates the current head with `expectedRevision` compare-and-swap and writes the existing audit event in the same PostgreSQL transaction. A concurrent writer at the same revision receives `409 revision_conflict`; failed mutations append neither a revision nor an audit event.
 
+Proposal-list and revision-list storage use bounded deterministic SQL keyset pagination and exact organization/instance ownership predicates on every page. Revision queries bind both proposal identity and its exact owner, so a cursor or proposal ID cannot cross ownership scope. These are supporting store contracts; the RICE HTTP API remains gated.
+
 Reach populations are active users, active organizations, or actively managed clusters in a selected rolling UTC window. Every snapshot stores population, scope, exact boundaries, value, source query/version, aggregate `asOf`, evaluation time, and rule version. Stale or incomplete aggregates cannot refresh Reach to zero.
 
 Manual values are:
@@ -95,9 +105,9 @@ Manual values are:
 
 ## 6. Backfill, verification, and retention
 
-`adoption backfill` requires explicit RFC3339 bounds, a batch of 1–500, and bounded batch count. Its maximum range is 13 calendar months. Facts and source checkpoints commit atomically; replay is idempotent. `adoption verify` is read-only, ignores durable write cursors, and reports missing canonical facts without restoring them or advancing checkpoints.
+`adoption backfill` requires explicit RFC3339 bounds, a batch of 1–500, and bounded batch count. Its maximum range is 13 calendar months. Facts and source checkpoints commit atomically; replay is idempotent. `adoption verify` is read-only and ignores durable write cursors. It detects missing, altered, and extra canonical facts; missing represented aggregate rows; rolling-snapshot and de-identified daily organization/feature aggregate drift; and `complete`/`coverage_start` provenance drift. It reports those mismatches without restoring facts or aggregates, advancing checkpoints, or publishing coverage.
 
-Actor/login/detail facts, five-minute buckets, internal membership, and rolling snapshots retain at least 35 days. The exact cutoff boundary is retained. De-identified daily organization/feature aggregates retain the current UTC month plus the preceding 12 calendar months. RICE revisions and Reach snapshots live for record lifetime; organization deletion ends organization record lifetime through approved cascades.
+Actor/login/detail facts, five-minute buckets, internal membership, and rolling snapshots retain at least 35 days. The exact cutoff boundary is retained. The persisted detail-retention floor marks any rolling/feature window whose start precedes retained detail as incomplete, so a historical repair cannot mark a truncated recomputation complete. Live bucket-presence/membership checkpoints are preserved during bounded retention. De-identified daily organization/feature aggregates retain the current UTC month plus the preceding 12 calendar months. RICE revisions and Reach snapshots live for record lifetime; organization deletion ends organization record lifetime through approved cascades.
 
 Audit hot/archive/outbox retention remains independently operator-owned. Backfill cannot reconstruct missing source history and reports it as `unknown` rather than inventing zeros.
 
