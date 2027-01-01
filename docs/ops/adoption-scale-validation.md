@@ -55,6 +55,8 @@ ADOPTION_SCALE_PROFILE=smoke-v1 scripts/adoption-scale.sh
 
 The script creates a unique run-labelled container and generated DSN with database prefix `inari_adoption_scale_`. It never reads `INARI_DATABASE_URL`, accepts an arbitrary external DSN, drops an existing database, or runs Docker prune. Direct `go test` without the generated DSN, confirmation, output directory, and database-prefix guard fails closed.
 
+The evidence directory must be new or empty; the runner refuses stale or mixed artifacts without deleting them. Docker stats, cleanup metadata, and finalization are bound to the current run ID and profile. One outer watchdog allows 179 minutes for setup/work and reserves one final minute for trapped cleanup, giving a hard 180-minute setup-through-cleanup cap; inner phase budgets still apply. Other running scale containers are recorded in `environment.workloadIsolation`, and million-v1 rejects them rather than presenting a controlled-result PASS.
+
 Default output is `inari-server/artifacts/adoption-scale/<run-id>/`, which is ignored by Git. The full profile executes the equivalent of:
 
 ```sh
@@ -72,12 +74,13 @@ Ordinary `go test ./...`, `go test -tags=integration ./...`, and required PR CI 
 4. Publish previous/current rolling, feature, daily, and freshness rows.
 5. Check exact distinct users, organization pairs, cluster states, features, trends, cohorts, DORA null/unknown behavior, response privacy, and no source-table scans from fixed reads.
 6. Measure real Service/Huma/SQL reads with deterministic offline authorization test doubles. Network/TLS/OIDC/OpenFGA latency is excluded.
-7. Verify stale/last-good behavior, late repair, ten incremental add/expire passes, and unknown attribution.
-8. Require read-only `Verify` to report zero mismatches and leave projection/cursor fingerprints unchanged.
+7. Verify exact stale/unknown current and previous metric/trend semantics, late repair, an explicit bounded 20,000-row outbox replay with zero new facts (200 for smoke), ten incremental add/expire passes, and sanitized unknown-response hashes.
+8. Require read-only `Verify` to report zero mismatches and leave row counts and deterministic ordered content hashes unchanged for all 14 mutable adoption tables: event receipts, activity facts/buckets, window members/presence/state, repair windows, coverage gaps, rolling/feature aggregates, org/feature daily rows, ingest cursors, and refresh state.
 9. Only after unknown verification, reset exactly the manifest-listed synthetic unknown source/gap rows. This is disposable-fixture reset, not production recovery or an attribution heuristic.
 10. Establish fresh `C_RICE` with complete coverage and independently derive all six organization/instance Reach values from canonical facts.
 11. Create six real RICE drafts, prove stale/evaluator failures cannot mutate Reach/revision/audit state, score/finalize them, then run retention and compare all Reach/revision bytes before/after.
-12. Validate evidence, hash artifacts, remove the exact container, and apply resource/cleanup budgets.
+12. Derive and assert survival of every fixture key for the current and previous 12 complete months: 1,300 organization daily rows, 3,939 organization/instance feature daily rows, and 403 exact-month-cutoff rows. Any missing retained row or surviving expired row is FAIL.
+13. Validate the complete 21-phase catalog and evidence schema, hash every required artifact, remove the exact container, and apply resource/cleanup budgets.
 
 RICE's 18 post-verification audit rows remain un-ingested because no subsequent backfill runs; they cannot alter the verified million-fact count.
 
@@ -104,15 +107,17 @@ A correctness/privacy failure is FAIL even when latency budgets pass. A missing 
 
 ## Evidence
 
-`run.json` validates against `internal/adoption/scaletest/adoption-scale-evidence-v1.schema.json`. The run directory also contains adoption/RICE logs, `docker-stats.jsonl`, storage checkpoints, `cleanup.json`, PostgreSQL diagnostics on failure, and artifact hashes.
+`run.json` validates against `internal/adoption/scaletest/adoption-scale-evidence-v1.schema.json`. All 21 required phases are present from the start; skipped phases are `NOT_RUN`, and every attempted phase records real bounds plus `metricsRecorded`, batches/max-batches, input/output rows, and duplicate rows. `PASS` requires every phase and semantic check to pass, including measured archive/outbox duplicate totals and retained daily boundaries.
 
-Required evidence sections cover source revision/clean state, environment/image digest/limits, dataset/manifest hashes, phase bounds and row counts, semantic checks, latency distributions, memory/storage/WAL measurements, retention and container cleanup, limitations, and artifact hashes. A smoke result is labelled `SMOKE` by profile and `acceptanceEligible=false`.
+The required artifact catalog is `run.json`, `adoption.log`, `rice.log`, `docker-stats.jsonl`, `cleanup.json`, `postgres.log`, `postgres-inspect.json`, and `storage-checkpoints.json`. `run.json` indexes and hashes the seven supporting artifacts; `SHA256SUMS` covers those seven plus `run.json` itself. Finalization fails on any missing, additional, malformed, unreadable, or mismatched required entry. `container.id` and `finalizer.log` are auxiliary diagnostics, not substitutes for the required catalog.
+
+Required evidence sections also cover source revision/clean state, environment/image digest/limits and concurrent workload, dataset/manifest hashes, sanitized unknown-response hashes, semantic checks, latency distributions, memory/storage/WAL measurements, retention and container cleanup, limitations, and artifact hashes. A smoke result is labelled `SMOKE` by profile and `acceptanceEligible=false`; its actual curated-read totals are 400 current plus 100 previous (500 total), and its duplicate totals are 500 archive plus 200 outbox attempts.
 
 ## Failure cleanup
 
 The runner traps `EXIT`, `INT`, and `TERM`, stops its own stats process, saves PostgreSQL diagnostics, removes only the exact container ID it created, and checks the unique run label has zero residual containers. Product-retention failure does not skip environment cleanup.
 
-`ADOPTION_SCALE_KEEP_CONTAINER=1` is an explicit debugging exception. It marks cleanup `NOT_PASSED` and prints the exact ID and `docker rm -f <id>` command. Do not use wildcard container deletion, `docker system prune`, or volume prune. Remove any retained debug container before starting a clean evidence run.
+`ADOPTION_SCALE_KEEP_CONTAINER=1` is an explicit debugging exception. A retained container leaves a residual run-labelled resource, so cleanup and the overall run are `FAIL`/non-passing; the runner prints the exact ID and `docker rm -f <id>` command. Do not use wildcard container deletion, `docker system prune`, or volume prune. Remove any retained debug container before starting a clean evidence run.
 
 Do not retry until a correctness mismatch disappears. Preserve the failing manifest/log/measurement and use a new run ID for each attempt.
 
@@ -129,7 +134,11 @@ Do not retry until a correctness mismatch disappears. Preserve the failing manif
 | Million-v1 first attempt (`million-da93278`) | INCOMPLETE | External tool limit sent SIGKILL after 600 seconds during initial backfill; only seed phases had completed. This is not a correctness or budget verdict. The exact run-labelled residual container was removed after label verification. |
 | Million-v1 retry (`million-retry1`) | INCOMPLETE | Go's default 10-minute test alarm stopped initial backfill because the wrapper omitted `-timeout`; cleanup removed the container. This is not a correctness verdict. The harness was corrected to use explicit 170m/60m Go timeouts. |
 | Revised-harness smoke (`smoke-budgets`) | PASS, smoke only | Full lifecycle passed after timeout/phase-budget corrections; corresponding harness revision committed as `051b080` |
+| Review-remediation smoke (`smoke-review-closure2`) | PASS, smoke only | `run.json` SHA-256 `01997eed03c324a2fd750779e0f60277ae47f55838ca0cc3559b334dc3796b87`; all 21 phases measured and passing, 500+200 actual duplicate attempts, 403 retained daily boundary rows, complete artifact index, zero residual containers. The evidence records `cleanTree=false` and one pre-existing scale container, so this is concurrent-workload mechanics evidence only. |
+| Clean-head remediation smoke attempt (`smoke-review-closure3`) | INCOMPLETE | `run.json` SHA-256 `94b26f236aba17cfb8bc57f1613f61fd576acc1801ab6378b61314f1785b2d1a`; clean source `7a7b23f`. Adoption through `clean-rice-checkpoint` passed before external interruption; RICE, retention, finalization, and acceptance were not completed. The exact residual container was removed; no PASS was inferred and no rerun was started. |
 | Million-v1 acceptance run (`million-051b080`) | **FAIL — backfill budget; later phases NOT_RUN** | `artifacts/adoption-scale/million-051b080/run.json`; SHA-256 `eff22d281ac389e5442fe370995a178025538c6d069885eafafda6c6f2dc07eb`; committed source `051b0800bfb14a23bcb2df5f4a625d60665be2e7`, clean at start. Bounded initial backfill produced 950,000 facts but took 6,952,740ms (1h55m52.740), exceeding the 30-minute gate. Aggregation/read/RICE/retention acceptance did not execute. `cleanup.json` reports PASS in 2,456ms with zero residual containers. Final resource/artifact indexing is incomplete; no memory/storage PASS is inferred. |
 | Live integrated UI/OIDC/OpenFGA | NOT_RUN | Separate M3W2 authorization and topology required |
 | Production/deployment/HA/DR/RTO/backup/restore | NOT_RUN | No environment or authorization; no claim made |
 | Actual reviewed DORA values | NOT_RUN / unavailable | No reviewed machine-readable source; APIs remain `unknown/no_reviewed_result` with five null metrics |
+
+M3W1 million acceptance is **NOT_PASSED**. M3W2 remains blocked on acceptable M3W1 scale evidence even if a task dependency or task state appears completed; task state alone does not activate it. Any backfill performance optimization requires a new production performance specification, explicit user/coordinator scope approval, and separately authorized implementation. The failed budget is preserved rather than relabelled, and no scale, resource, production, HA/DR/RTO, or readiness verdict follows from smoke or the failed million run.
