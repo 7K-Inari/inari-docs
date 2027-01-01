@@ -23,7 +23,7 @@ The read model uses authoritative server records first:
 
 Attribution uses event-time organization/workflow ownership and records source plus `adoption-rules-v1`. Names, membership, raw resource payloads, and heuristic organization inference are not used. A fact contains only the internal actor subject when required for exact distinct counting, optional bounded feature/cluster ownership, event and receipt times, and provenance.
 
-Actor classification requires explicit authenticated human provenance. Subject-name patterns are never used to infer a human or automation actor. Unknown provenance quarantines the fact and makes affected values `unknown/actor_class_unknown`; it is neither counted as activity nor silently treated as inactivity. The activity-coverage behavior is a read-model contract only: the curated HTTP activity sink implementation remains gated.
+Actor classification requires explicit authenticated human provenance. Subject-name patterns are never used to infer a human or automation actor. Unknown provenance quarantines the fact and makes affected values `unknown/actor_class_unknown`; it is neither counted as activity nor silently treated as inactivity. The curated HTTP activity sink implements this behavior and is covered by the PR2 validation status below; that PR remains draft and unmerged.
 
 ## 2. Read model and aggregation
 
@@ -41,7 +41,7 @@ Normal refresh is incremental; it does not rebuild rolling membership from all c
 
 A complete bounded source pass establishes `coverage_start`. APIs require source coverage, a successful refresh, no pending repair applicable to the requested scope/window, and last-success/source-watermark age no greater than five minutes. Late and out-of-order facts create repair records scoped to organization or instance and to the affected window. Only values in those scopes and overlapping windows become `unknown/repair_pending`; the late fact does not by itself invalidate unrelated organizations or non-overlapping windows. Deterministic repair rebuilds only the affected canonical projection.
 
-Refresh errors set the refresh error state while preserving the last successful refresh and source watermark. They neither advance those timestamps nor erase the last-success metadata used for freshness decisions. Activity coverage gaps make every overlapping window `unknown`, never a fresh zero; non-overlapping windows are not invalidated by the gap. This coverage behavior is a contract only, and the curated HTTP activity sink implementation remains gated.
+Refresh errors set the refresh error state while preserving the last successful refresh and source watermark. They neither advance those timestamps nor erase the last-success metadata used for freshness decisions. Activity coverage gaps make every overlapping window `unknown`, never a fresh zero; non-overlapping windows are not invalidated by the gap. The curated HTTP activity sink and failure reporting implement this behavior and are covered by the PR2 validation status below; that PR remains draft and unmerged.
 
 Current registration/connectivity/recent-agent activity is queried at request time and carries a separate `observedAt`. Request handling does not scan audit history.
 
@@ -67,7 +67,9 @@ For each feature, `rate = using eligible organizations / eligible organizations`
 
 ## 4. Authorized API contracts
 
-The fixed routes below define the authorization and response contracts. RICE HTTP APIs remain gated; the RICE behavior in section 5 is a supporting store contract, not an HTTP-completion claim. The curated HTTP activity sink and the login HTTP strict-body/concurrent-rate-limit remediation also remain gated. These contracts do not claim that open HTTP work-in-progress findings are fixed.
+The fixed routes below, curated HTTP activity sink, and strict login/concurrent-rate-limit behavior are implemented in [server PR #326](https://github.com/7K-Inari/inari-server/pull/326) at `0aa933f859a0417e5574e9f06e9f6e9ad7a081ea`. Independent Review and QA are green. All eight required CI jobs pass: lint/actionlint, unit tests, race-enabled critical integration, core-services/modules-a/modules-b integration, image build/entrypoint checks, and OpenAPI/ModelV2 export. CI JUnit records 90 adoption and 14 RICE integration tests with zero failures.
+
+PR #326 remains **DRAFT and unmerged**. This validation status does not claim that the API is merged, deployed, production-ready, or scale-ready. The million-fact benchmark remains **NOT_RUN**, and all DORA/UI/evidence limits below remain unchanged.
 
 Organization routes:
 
@@ -91,7 +93,7 @@ Responses expose fixed aggregates, exact windows, numerator/denominator, rule/qu
 
 A proposal is organization- or instance-scoped and has a complete immutable revision for every create, metadata edit, Reach refresh, manual-score edit, and finalization. Each successful mutation updates the current head with `expectedRevision` compare-and-swap and writes the existing audit event in the same PostgreSQL transaction. A concurrent writer at the same revision receives `409 revision_conflict`; failed mutations append neither a revision nor an audit event.
 
-Proposal-list and revision-list storage use bounded deterministic SQL keyset pagination and exact organization/instance ownership predicates on every page. Revision queries bind both proposal identity and its exact owner, so a cursor or proposal ID cannot cross ownership scope. These are supporting store contracts; the RICE HTTP API remains gated.
+Proposal-list and revision-list storage use bounded deterministic SQL keyset pagination and exact organization/instance ownership predicates on every page. Revision queries bind both proposal identity and its exact owner, so a cursor or proposal ID cannot cross ownership scope. The RICE HTTP API and these query contracts are implemented and included in the PR2 validation status above; PR #326 remains draft and unmerged.
 
 Reach populations are active users, active organizations, or actively managed clusters in a selected rolling UTC window. Every snapshot stores population, scope, exact boundaries, value, source query/version, aggregate `asOf`, evaluation time, and rule version. Stale or incomplete aggregates cannot refresh Reach to zero.
 

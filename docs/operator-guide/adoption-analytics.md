@@ -1,6 +1,6 @@
 # Operate adoption analytics
 
-Use this guide for the organization and instance adoption read model, fixed adoption APIs, and RICE supporting store contracts. RICE HTTP APIs remain gated. For service-health telemetry, see [Metrics, SLIs, and SLOs](metrics-and-slos.md). The two systems have different data, privacy, retention, and freshness contracts.
+Use this guide for the organization and instance adoption read model and their implemented adoption/RICE APIs. [Server PR #326](https://github.com/7K-Inari/inari-server/pull/326) at `0aa933f` has Review/QA/CI green but remains **DRAFT and unmerged**; this guide does not claim a merged, deployed, or production-ready API. For service-health telemetry, see [Metrics, SLIs, and SLOs](metrics-and-slos.md). The two systems have different data, privacy, retention, and freshness contracts.
 
 !!! warning "Aggregate product analytics only"
 
@@ -36,7 +36,7 @@ Interpret states as follows:
 
 Normal refresh incrementally adds and expires event-time bucket contributions and commits durable per-window checkpoints. It does not rebuild all rolling membership. A late fact triggers deterministic repair only for its recorded organization/instance/window scope, so only affected values become unknown. Do not manually edit aggregate rows.
 
-A refresh error sets error state without advancing or clearing the last-success and source-watermark timestamps. Activity coverage gaps affect every overlapping window and leave non-overlapping windows unaffected. This activity-coverage behavior is a contract only; the curated HTTP activity sink implementation remains gated, and open HTTP work-in-progress findings are not claimed fixed.
+A refresh error sets error state without advancing or clearing the last-success and source-watermark timestamps. Activity coverage gaps affect every overlapping window and leave non-overlapping windows unaffected. The curated HTTP activity sink and failure reporting implement this behavior and are validated in PR #326; that PR remains draft and unmerged.
 
 `smallCohort=true` means one through four active users. The exact value is intentionally still visible. A zero or five-plus value has the flag false.
 
@@ -57,7 +57,7 @@ The initial feature keys are `deployments`, `approvals`, and `fleet_rollouts`. E
 
 ## RICE operation
 
-RICE HTTP APIs remain gated. The operations and authorization below are supporting store and authorization contracts, not a claim that HTTP work-in-progress findings are fixed.
+The RICE HTTP APIs and the operations/authorization below are implemented and validated in PR #326 with bounded exact-owner queries and filter-bound cursors. PR #326 remains draft and unmerged; no merged or production-ready API is claimed.
 
 Platform engineers create/edit drafts and refresh Reach with `analytics.rice.draft`. Organization managers edit Impact/Confidence/Effort and finalize with `analytics.rice.finalize`. Inari admins can administer organization and instance records through platform routes.
 
