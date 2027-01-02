@@ -121,6 +121,10 @@ The runner traps `EXIT`, `INT`, and `TERM`, stops its own stats process, saves P
 
 Do not retry until a correctness mismatch disappears. Preserve the failing manifest/log/measurement and use a new run ID for each attempt.
 
+## Operational QA
+
+Run `scripts/adoption-scale-qa.sh` from `inari-server` for focused smoke-only failure injection. It uses a 45-second `ADOPTION_SCALE_WATCHDOG_WORK` expiry with a 30-second `ADOPTION_SCALE_WATCHDOG_KILL_AFTER` grace period to prove non-passing evidence and exact-ID trapped cleanup. It then runs a complete smoke with `ADOPTION_SCALE_KEEP_CONTAINER=1`, requires overall `FAIL`, checks the exact retained-container ID and removal instructions, validates artifact hashes, and removes that exact container during teardown. Every run uses a unique disposable container and output directory; no million-v1 run or 179-minute wait is involved. The default 179-minute work plus 60-second cleanup watchdog is unchanged, and test-only duration overrides must not be used for acceptance evidence.
+
 ## Recorded M3W1 evidence
 
 | Check | Disposition | Evidence |
