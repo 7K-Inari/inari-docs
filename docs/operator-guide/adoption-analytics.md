@@ -102,6 +102,17 @@ If retained audit/outbox history begins after the requested start, the correspon
 
 RICE tables are authoritative backup data. Adoption facts and aggregates are projections rebuildable only from retained source history. Offline migration/rebuild tests do not replace backup/restore, HA, scale, RTO, or production evidence.
 
+## Offline scale validation
+
+The separately runnable synthetic harness checks bounded audit/outbox backfill, five-minute aggregation, fixed reads, late/duplicate/unknown handling, retention, and immutable RICE Reach against a documented dataset and environment:
+
+```sh
+ADOPTION_SCALE_PROFILE=smoke-v1 scripts/adoption-scale.sh
+ADOPTION_SCALE_PROFILE=million-v1 scripts/adoption-scale.sh
+```
+
+Run it only from `inari-server` in a disposable Docker environment. It never reuses the application database and removes only its own run-labelled container. See [Validate adoption scale and lifecycle offline](../ops/adoption-scale-validation.md) for prerequisites, budgets, evidence schema, failure cleanup, and actual results. Smoke is not scale acceptance; neither profile is live, production, HA, DR, or RTO evidence.
+
 ## DORA presentation
 
 `GET .../adoption/dora?month=YYYY-MM` uses exact UTC calendar-month boundaries and the existing five definitions. The current implementation has no reviewed machine-readable result source and returns `unknown/no_reviewed_result` with null values. Do not treat this as zero deployments, zero failures, an estimate, or a real-time calculation. A real reviewed source or manual-import contract requires separate approval.

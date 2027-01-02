@@ -118,3 +118,5 @@ Audit hot/archive/outbox retention remains independently operator-owned. Backfil
 The five existing [DORA definitions](../ops/dora-metrics.md) and UTC calendar-month windows are unchanged. There is no persisted reviewed machine-readable DORA result source in the current workspace. Both organization and instance APIs therefore return `unknown/no_reviewed_result` with null metric values. No deployment/adoption fact is repurposed as DORA evidence, no organization attribution is inferred, and no collector or real-time recomputation exists.
 
 Offline unit, integration, race, OpenAPI, and migration checks do not resolve the M1 limitations: W3 server QA remains explicitly waived, and live load/fleet/HA/RTO/backend/production/DR evidence remains owned by the existing evidence documents. This architecture grants no production, HA, scale, or recovery verdict.
+
+For the deterministic synthetic million-fact harness, environment-specific budgets, executed-versus-`NOT_RUN` evidence, and cleanup procedure, see [Validate adoption scale and lifecycle offline](../ops/adoption-scale-validation.md). Its smoke and scale profiles do not change these limits.
